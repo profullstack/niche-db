@@ -14,14 +14,14 @@
     },
     "apps/cli": {
       "name": "@profullstack/nichedb",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "bin": {
         "nichedb": "./bin/nichedb.js",
       },
     },
     "apps/web": {
       "name": "@nichedb/web",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@logicsrc/openaccess": "^0.3.1",
         "@nichedb/adapters": "workspace:*",
@@ -47,7 +47,7 @@
         "@profullstack/redeem-credits": "^0.2.0",
         "@profullstack/throttle": "^0.4.0",
         "@profullstack/webhooks": "0.2.1",
-        "@profullstack/x402-gateway": "^0.18.4",
+        "@profullstack/x402-gateway": "^0.20.0",
         "@simplewebauthn/browser": "^14.0.0",
         "hono": "^4.13.14",
         "libphonenumber-js": "1.13.17",
@@ -56,7 +56,7 @@
     },
     "apps/worker": {
       "name": "@nichedb/worker",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@nichedb/config": "workspace:*",
         "@nichedb/core": "workspace:*",
@@ -67,7 +67,7 @@
     },
     "packages/adapters": {
       "name": "@nichedb/adapters",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@nichedb/core": "workspace:*",
         "@profullstack/openprofile": "^0.2.0",
@@ -76,7 +76,7 @@
     },
     "packages/auth": {
       "name": "@nichedb/auth",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@nichedb/config": "workspace:*",
         "@nichedb/db": "workspace:*",
@@ -86,11 +86,11 @@
     },
     "packages/config": {
       "name": "@nichedb/config",
-      "version": "0.71.0",
+      "version": "0.72.0",
     },
     "packages/core": {
       "name": "@nichedb/core",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@nichedb/adapters": "workspace:*",
         "@nichedb/config": "workspace:*",
@@ -103,7 +103,7 @@
     },
     "packages/db": {
       "name": "@nichedb/db",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@nichedb/config": "workspace:*",
         "@nichedb/core": "workspace:*",
@@ -113,7 +113,7 @@
     },
     "packages/enrichers": {
       "name": "@nichedb/enrichers",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@nichedb/config": "workspace:*",
         "@nichedb/core": "workspace:*",
@@ -122,11 +122,11 @@
     },
     "packages/knowledge": {
       "name": "@nichedb/knowledge",
-      "version": "0.71.0",
+      "version": "0.72.0",
     },
     "packages/notify": {
       "name": "@nichedb/notify",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@nichedb/config": "workspace:*",
         "@nichedb/db": "workspace:*",
@@ -138,7 +138,7 @@
     },
     "packages/payments": {
       "name": "@nichedb/payments",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@profullstack/coinpay": "^0.25.0",
         "@profullstack/referrals": "^0.1.0",
@@ -146,11 +146,11 @@
     },
     "packages/premium": {
       "name": "@nichedb/premium",
-      "version": "0.71.0",
+      "version": "0.72.0",
     },
     "packages/queue": {
       "name": "@nichedb/queue",
-      "version": "0.71.0",
+      "version": "0.72.0",
       "dependencies": {
         "@nichedb/config": "workspace:*",
         "@nichedb/core": "workspace:*",
@@ -418,7 +418,7 @@
 
     "@profullstack/webhooks": ["@profullstack/webhooks@0.2.1", "", {}, "sha512-QHeSkpu4O44oJ620qhQqxqFlD3u/OhupmXRnBHw4MGKuDTa0R+Y/727nnF7psSHxxSfnbWfNuVl15z3IXuaZiw=="],
 
-    "@profullstack/x402-gateway": ["@profullstack/x402-gateway@0.18.4", "", { "dependencies": { "@profullstack/keys": "^0.1.0" } }, "sha512-Glff1R6FvaYbiZK+zJv+vB11DOxUU7zQt9yIw/aLrVnta9OTqkULnGzqLy62egL6BZbxtVfW3kx/yHXiZOKVAw=="],
+    "@profullstack/x402-gateway": ["@profullstack/x402-gateway@0.20.0", "", { "dependencies": { "@profullstack/keys": "^0.1.0" } }, "sha512-gdOAsrxwBw4REZJHSpFR8HnC5lmuqQJGDPV8SAqZX6CQTi4HY7ztwysGcd9dp70EDYugYcHERC5hIrFtAFi1dA=="],
 
     "@protobufjs/aspromise": ["@protobufjs/aspromise@1.1.2", "", {}, "sha512-j+gKExEuLmKwvz3OgROXtrJ2UG2x8Ch2YZUxahh+s1F2HZ+wAceUNLkvy6zKCPVRkU++ZWQrdxsUeQXmcg4uoQ=="],
 
