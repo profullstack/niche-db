@@ -1,0 +1,258 @@
+{
+  "instance_types": [
+    {
+      "cloud": "lambdalabs",
+      "shade_instance_type": "A6000x4",
+      "cloud_instance_type": "gpu_4x_a6000",
+      "configuration": {
+        "memory_in_gb": 400,
+        "storage_in_gb": 1024,
+        "vcpus": 56,
+        "num_gpus": 4,
+        "gpu_type": "A6000",
+        "interconnect": "pcie",
+        "nvlink": false,
+        "os_options": [
+          "ubuntu22.04_cuda12.4_shade_os"
+        ],
+        "vram_per_gpu_in_gb": 48,
+        "gpu_manufacturer": "nvidia"
+      },
+      "memory_in_gb": 400,
+      "storage_in_gb": 1024,
+      "vcpus": 56,
+      "num_gpus": 4,
+      "gpu_type": "A6000",
+      "interconnect": "pcie",
+      "nvlink": false,
+      "hourly_price": 436,
+      "availability": [
+        {
+          "region": "mumbai-india-1",
+          "available": false,
+          "display_name": "IN, Mumbai",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "chicago-usa-2",
+          "available": false,
+          "display_name": "US, Chicago, IL",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "phoenix-usa-2",
+          "available": false,
+          "display_name": "US, Phoenix, AZ",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "sanjose-usa-2",
+          "available": false,
+          "display_name": "US, San Jose, Ca",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "dulles-usa-1",
+          "available": false,
+          "display_name": "US, Dulles, VA",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "saltlakecity-usa-1",
+          "available": false,
+          "display_name": "US, Salt Lake City, UT",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "dallas-usa-2",
+          "available": false,
+          "display_name": "US, Dallas, TX",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "dallas-usa-3",
+          "available": false,
+          "display_name": "US, Dallas, TX",
+          "rental_type": "on_demand"
+        }
+      ],
+      "boot_time": {
+        "min_boot_in_sec": 300,
+        "max_boot_in_sec": 480
+      },
+      "deployment_type": "vm",
+      "flex_vm": false
+    },
+    {
+      "cloud": "lambdalabs",
+      "shade_instance_type": "A100_sxm4",
+      "cloud_instance_type": "gpu_1x_a100_sxm4",
+      "configuration": {
+        "memory_in_gb": 200,
+        "storage_in_gb": 512,
+        "vcpus": 30,
+        "num_gpus": 1,
+        "gpu_type": "A100",
+        "interconnect": "sxm4",
+        "nvlink": false,
+        "os_options": [
+          "ubuntu22.04_cuda12.4_shade_os"
+        ],
+        "vram_per_gpu_in_gb": 40,
+        "gpu_manufacturer": "nvidia"
+      },
+      "memory_in_gb": 200,
+      "storage_in_gb": 512,
+      "vcpus": 30,
+      "num_gpus": 1,
+      "gpu_type": "A100",
+      "interconnect": "sxm4",
+      "nvlink": false,
+      "hourly_price": 199,
+      "availability": [
+        {
+          "region": "dulles-usa-1",
+          "available": true,
+          "display_name": "US, Dulles, VA",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "phoenix-usa-2",
+          "available": true,
+          "display_name": "US, Phoenix, AZ",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "mumbai-india-1",
+          "available": true,
+          "display_name": "IN, Mumbai",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "chicago-usa-2",
+          "available": false,
+          "display_name": "US, Chicago, IL",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "sanjose-usa-2",
+          "available": false,
+          "display_name": "US, San Jose, Ca",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "saltlakecity-usa-1",
+          "available": false,
+          "display_name": "US, Salt Lake City, UT",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "dallas-usa-2",
+          "available": false,
+          "display_name": "US, Dallas, TX",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "osaka-japan-1",
+          "available": false,
+          "display_name": "JP, Osaka",
+          "rental_type": "on_demand"
+        }
+      ],
+      "boot_time": {
+        "min_boot_in_sec": 300,
+        "max_boot_in_sec": 540
+      },
+      "deployment_type": "vm",
+      "flex_vm": false
+    },
+    {
+      "cloud": "verda",
+      "shade_instance_type": "cpu_180",
+      "cloud_instance_type": "CPU.180V.720G",
+      "configuration": {
+        "memory_in_gb": 720,
+        "storage_in_gb": 8000,
+        "vcpus": 180,
+        "num_gpus": 0,
+        "gpu_type": "CPU",
+        "interconnect": "",
+        "nvlink": false,
+        "os_options": [
+          "ubuntu24.04_cuda12.8_shade_os"
+        ],
+        "vram_per_gpu_in_gb": 0,
+        "gpu_manufacturer": "n/a"
+      },
+      "memory_in_gb": 720,
+      "storage_in_gb": 8000,
+      "vcpus": 180,
+      "num_gpus": 0,
+      "gpu_type": "CPU",
+      "interconnect": "",
+      "nvlink": false,
+      "hourly_price": 436,
+      "availability": [
+        {
+          "region": "helsinki-finland-3",
+          "available": false,
+          "display_name": "FI, Central",
+          "rental_type": "on_demand"
+        },
+        {
+          "region": "helsinki-finland-2",
+          "available": false,
+          "display_name": "FI, Central",
+          "rental_type": "on_demand"
+        }
+      ],
+      "boot_time": {
+        "min_boot_in_sec": 300,
+        "max_boot_in_sec": 480
+      },
+      "deployment_type": "vm",
+      "flex_vm": false
+    },
+    {
+      "cloud": "boostrun",
+      "shade_instance_type": "RTX4090x8",
+      "cloud_instance_type": "RTX4090x8",
+      "configuration": {
+        "memory_in_gb": 512,
+        "storage_in_gb": 15360,
+        "vcpus": 64,
+        "num_gpus": 8,
+        "gpu_type": "RTX4090",
+        "interconnect": "pcie",
+        "nvlink": false,
+        "os_options": [
+          "ubuntu22.04_cuda12.4_shade_os"
+        ],
+        "vram_per_gpu_in_gb": 24,
+        "gpu_manufacturer": "nvidia"
+      },
+      "memory_in_gb": 512,
+      "storage_in_gb": 15360,
+      "vcpus": 64,
+      "num_gpus": 8,
+      "gpu_type": "RTX4090",
+      "interconnect": "pcie",
+      "nvlink": false,
+      "hourly_price": 392,
+      "availability": [
+        {
+          "region": "raleigh-usa-1",
+          "available": true,
+          "display_name": "US, Raleigh, NC",
+          "rental_type": "on_demand"
+        }
+      ],
+      "boot_time": {
+        "min_boot_in_sec": 300,
+        "max_boot_in_sec": 480
+      },
+      "deployment_type": "baremetal",
+      "flex_vm": false
+    }
+  ]
+}

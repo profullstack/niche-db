@@ -1,0 +1,84 @@
+{
+  "availability": {
+    "total": 393,
+    "available": 118
+  },
+  "models": [
+    {
+      "vendor": "nvidia",
+      "model": "a100",
+      "ram": "40Gi",
+      "interface": "SXM4",
+      "availability": {
+        "total": 2,
+        "available": 1
+      },
+      "providerAvailability": {
+        "total": 1,
+        "available": 1
+      },
+      "price": {
+        "currency": "USD",
+        "min": 0.57,
+        "max": 0.57,
+        "avg": 0.57,
+        "weightedAverage": 0.57,
+        "med": 0.57
+      },
+      "priceUakt": {
+        "currency": "uakt",
+        "min": 1197280.4,
+        "max": 1197280.4,
+        "avg": 1197280.4,
+        "weightedAverage": 1197280.4,
+        "med": 1197280.4
+      }
+    },
+    {
+      "vendor": "nvidia",
+      "model": "a100",
+      "ram": "80Gi",
+      "interface": "SXM4",
+      "availability": {
+        "total": 120,
+        "available": 27
+      },
+      "providerAvailability": {
+        "total": 3,
+        "available": 2
+      },
+      "price": {
+        "currency": "USD",
+        "min": 1.07,
+        "max": 1.91,
+        "avg": 1.49,
+        "weightedAverage": 1.67,
+        "med": 1.49
+      },
+      "priceUakt": {
+        "currency": "uakt",
+        "min": 2090653.53,
+        "max": 4000010.68,
+        "avg": 3045332.11,
+        "weightedAverage": 3454480.07,
+        "med": 3045332.11
+      }
+    },
+    {
+      "vendor": "nvidia",
+      "model": "b300",
+      "ram": "288Gi",
+      "interface": "SXM6",
+      "availability": {
+        "total": 16,
+        "available": 0
+      },
+      "providerAvailability": {
+        "total": 2,
+        "available": 0
+      },
+      "price": null,
+      "priceUakt": null
+    }
+  ]
+}

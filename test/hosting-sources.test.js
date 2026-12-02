@@ -308,12 +308,15 @@ describe('registered', () => {
       'datacrunch-instances',
       'thunder-gpus',
       'tensordock-gpus',
+      'shadeform-gpus',
+      'salad-gpus',
+      'akash-gpus',
     ]) {
       const a = adapterByName(n);
       expect(a).not.toBeNull();
       expect(a.collection).toBe('hosting');
       expect(typeof a.retire).toBe('function');
     }
-    expect(ADAPTERS.filter((a) => a.collection === 'hosting')).toHaveLength(20);
+    expect(ADAPTERS.filter((a) => a.collection === 'hosting')).toHaveLength(23);
   });
 });
