@@ -16,7 +16,7 @@ import {
   versionLabel,
 } from '../packages/adapters/src/ucdp.js';
 
-process.env.DATABASE_URL ??= 'postgres://test:test@localhost:5432/test';
+process.env.DATABASE_URL ??= 'postgres://localhost:5432/test';
 process.env.SITE_URL ??= 'https://nichedb.test';
 const { COLLECTIONS, DEFAULT_FEEDS } = await import('../packages/core/src/seed.js');
 
