@@ -40,12 +40,12 @@ export const dcCountry = (dc) =>
 
 /** A GPU named in a description line, e.g. "GPU - Nvidia GeForce RTX 4000 SFF Ada" */
 export function gpuFrom(lines) {
-  const line = (lines ?? []).find((l) => /\bGPU\b|nvidia|geforce|rtx\s?\d/i.test(String(l)));
-  if (!line) return null;
-  const model = String(line)
-    .replace(/^.*?GPU\s*[-:]?\s*/i, '')
-    .trim();
-  return { model: model || String(line).trim(), count: 1 };
+  const hits = (lines ?? []).map(String).filter((l) => /\bGPU\b|nvidia|geforce|rtx\s?\d/i.test(l));
+  if (!hits.length) return null;
+  // The auction lists the bare tag "GPU" before the line that names the card
+  // ("GPU - GeForce GTX 1080"), so the first hit is not the one to read.
+  const named = hits.map((l) => l.replace(/^.*?GPU\s*[-:]?\s*/i, '').trim()).find(Boolean);
+  return { model: named || hits[0].trim(), count: 1 };
 }
 
 /** One model from the server finder. */
@@ -204,6 +204,8 @@ export const hetznerDedicated = defineAdapter({
   configFields: [],
   defaultSources: [{ slug: 'hetzner-dedicated', name: 'Hosting: Hetzner dedicated + auction' }],
   retire: retireOffer,
+  // Every auction machine sells once, so more rows leave than a pull lists.
+  turnover: true,
   async pull({ http, log }) {
     const lineup = await http.json(LINEUP_URL, { timeoutMs: 60_000 });
     const auction = await http.json(AUCTION_URL, { timeoutMs: 60_000 });

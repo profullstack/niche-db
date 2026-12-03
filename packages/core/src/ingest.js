@@ -375,6 +375,17 @@ async function writeBatch({ source, adapter, items: raw, log }) {
  * that lists the id again overwrites the retired row with the live one. As a
  * guard against a half-empty answer that still claimed to be complete, nothing
  * is retired when more rows would go than the pull returned.
+ *
+ * The guard counts the rows that would change, not every row the pull left
+ * out. Rows retired on earlier runs stay missing for good, and counting them
+ * made the guard permanent: the Hetzner auction lists about 95 machines and
+ * each one sells once, so within days the rows already retired outnumbered a
+ * pull and no sold machine was retired again (2026-11-18 to 2026-12-03).
+ *
+ * An adapter whose catalogue turns over whole (`turnover: true`, an auction)
+ * skips the guard: there, more rows gone than listed is an ordinary week, and
+ * the adapter's own `complete` test is what stands between a short answer and
+ * the stored rows.
  */
 export async function retireMissing({ source, adapter, items, log = () => {}, query = q }) {
   const keep = (items ?? []).map(normaliseItem).filter(Boolean);
@@ -383,10 +394,6 @@ export async function retireMissing({ source, adapter, items, log = () => {}, qu
     keep: keep.map((it) => it.externalId),
   });
   if (missing.length === 0) return 0;
-  if (missing.length > keep.length) {
-    log(`${missing.length} rows missing from a pull of ${keep.length}: not retiring any`);
-    return 0;
-  }
   const retired = missing
     .map((r) =>
       adapter.retire({
@@ -405,6 +412,11 @@ export async function retireMissing({ source, adapter, items, log = () => {}, qu
     )
     .map((it) => (it ? normaliseItem(it) : null))
     .filter(Boolean);
+  if (retired.length === 0) return 0;
+  if (retired.length > keep.length && adapter.turnover !== true) {
+    log(`${retired.length} rows missing from a pull of ${keep.length}: not retiring any`);
+    return 0;
+  }
   let changed = 0;
   for (let i = 0; i < retired.length; i += 200) {
     const r = await query.upsertItems({

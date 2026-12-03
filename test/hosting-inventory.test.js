@@ -241,4 +241,35 @@ describe('retiring offers a complete pull no longer lists', () => {
     };
     expect(await retireMissing({ source, adapter, items: live(3), query })).toBe(0);
   });
+
+  test('rows retired on earlier runs do not count against the guard', async () => {
+    // Three sold long ago and one sold today, against a pull of two: counting
+    // all four refused the retire for good once the old ones outnumbered a pull.
+    const gone = (id) => {
+      const r = stored({ ...a16, id });
+      r.data = JSON.stringify(retireOffer(vultrItem({ ...a16, id })).data);
+      return r;
+    };
+    const writes = [];
+    const query = {
+      sourceItemsExcept: async () => [gone('old-1'), gone('old-2'), gone('old-3'), stored(a16)],
+      upsertItems: async (args) => {
+        writes.push(args);
+        return { added: 0, updated: args.items.length };
+      },
+    };
+    expect(await retireMissing({ source, adapter, items: live(2), query })).toBe(1);
+    expect(writes[0].items.map((i) => i.externalId)).toEqual(['vultr:plan:vcg-a16-2c-8g-2vram']);
+  });
+
+  test('a catalogue that turns over whole retires more rows than the pull lists', async () => {
+    const sold = ['vcg-a', 'vcg-b', 'vcg-c'].map((id) => stored({ ...a16, id }));
+    const query = {
+      sourceItemsExcept: async () => sold,
+      upsertItems: async (args) => ({ added: 0, updated: args.items.length }),
+    };
+    const auction = { ...adapter, turnover: true };
+    expect(await retireMissing({ source, adapter: auction, items: live(1), query })).toBe(3);
+    expect(await retireMissing({ source, adapter, items: live(1), query })).toBe(0);
+  });
 });

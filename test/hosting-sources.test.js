@@ -8,7 +8,7 @@ import {
   tensordockItems,
   thunderItems,
 } from '../packages/adapters/src/gpu-clouds.js';
-import { parse as parseHetzner } from '../packages/adapters/src/hetzner-dedicated.js';
+import { gpuFrom, parse as parseHetzner } from '../packages/adapters/src/hetzner-dedicated.js';
 import { ADAPTERS, adapterByName } from '../packages/adapters/src/index.js';
 import {
   availabilityByPlan,
@@ -64,6 +64,23 @@ describe('hetzner-dedicated', () => {
     expect(auc.every((i) => i.data.offer.stock === 'in_stock')).toBe(true);
     expect(auc.some((i) => i.data.offer.kind === 'gpu')).toBe(true);
     expect(auc[0].data.offer.location.countries.length).toBe(1);
+  });
+
+  test('an auction GPU is named from the line that names it, not the bare "GPU" tag', () => {
+    // Details.Description as the auction file sends it: specials first.
+    const lines = [
+      'IPv4',
+      'GPU',
+      'iNIC',
+      'SSD',
+      'GPU',
+      'Intel Core i7-7700',
+      'GPU - GeForce GTX 1080',
+    ];
+    expect(gpuFrom(lines)).toEqual({ model: 'GeForce GTX 1080', count: 1 });
+    expect(gpuFrom(['GPU -Nvidia RTX 4000 SFF Ada']).model).toBe('Nvidia RTX 4000 SFF Ada');
+    expect(gpuFrom(['IPv4', 'GPU']).model).toBe('GPU');
+    expect(gpuFrom(['IPv4', 'iNIC'])).toBeNull();
   });
 });
 
