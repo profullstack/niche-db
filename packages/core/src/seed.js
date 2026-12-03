@@ -78,6 +78,12 @@ export const COLLECTIONS = [
       'Weather as it is issued rather than forecast: every active US warning, watch and advisory from the National Weather Service, the tropical cyclones the National Hurricane Center is tracking advisory by advisory, geomagnetic storms from NOAA, and the wildfires, floods and severe storms NASA tracks worldwide.',
   },
   {
+    slug: 'conflict',
+    name: 'Conflict & unrest',
+    description:
+      'Armed conflict, political violence and unrest worldwide, placed on a map. The Uppsala Conflict Data Program (UCDP, CC BY 4.0) gives hand-coded lethal events with the two sides and best, low and high death counts, monthly and yearly; GDELT (free with citation) gives the last day of reported assaults, fights, mass violence and protests, each with its news link, nightly. Filter by area with lat, long and radius. Cyber attacks are not conflict here: they are on ThreatCrush.',
+  },
+  {
     slug: 'outages',
     name: 'Outages',
     description:
@@ -2075,6 +2081,38 @@ export const DEFAULT_FEEDS = [
     slug: 'big-layoffs',
     name: 'Layoffs of 100 or more',
     query: { kinds: ['layoff-notice'], tags: ['hundred-plus'] },
+  },
+
+  /* Conflict & unrest. UCDP rows are lethal events with death counts; GDELT rows
+     are the last day in the news. Source and feed slugs are unique database-wide. */
+  {
+    collection: 'conflict',
+    slug: 'conflict-events',
+    name: 'Armed conflict and unrest worldwide',
+    description: 'Every UCDP and GDELT event in one feed, newest first.',
+    query: { kinds: ['violence', 'unrest'] },
+  },
+  {
+    collection: 'conflict',
+    slug: 'conflict-fatal',
+    name: 'Lethal conflict events (UCDP)',
+    description:
+      'Organized violence with at least one death, from the UCDP candidate and yearly datasets.',
+    query: { tags: ['ucdp', 'fatal'] },
+  },
+  {
+    collection: 'conflict',
+    slug: 'conflict-last-day',
+    name: 'Violence and unrest in the news (GDELT)',
+    description:
+      'Assaults, fights, mass violence and protests reported by two or more outlets in the last day.',
+    query: { sources: ['gdelt-conflict'] },
+  },
+  {
+    collection: 'conflict',
+    slug: 'conflict-unrest',
+    name: 'Protests and riots',
+    query: { kinds: ['unrest'] },
   },
 
   /* Weather. `severe-weather-us` keeps its slug from when it lived under

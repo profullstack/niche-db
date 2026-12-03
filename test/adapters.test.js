@@ -122,6 +122,7 @@ describe('registry', () => {
         'transit',
         'prices',
         'injuries',
+        'conflict',
       ]).toContain(a.collection);
     }
     expect(adapterByName('steam').title).toContain('Steam');
