@@ -80,8 +80,11 @@ import { githubReleases } from './github.js';
 import { glamaMcp } from './glama.js';
 import { goModules } from './golang.js';
 import {
+  akashGpus,
   datacrunchInstances,
   runpodGpus,
+  saladGpus,
+  shadeformGpus,
   tensordockGpus,
   thunderGpus,
   vastOffers,
@@ -436,6 +439,9 @@ export const ADAPTERS = [
   datacrunchInstances,
   thunderGpus,
   tensordockGpus,
+  shadeformGpus,
+  saladGpus,
+  akashGpus,
   // Threats: what OpenThreat reporters found in the open, read off each one's own descriptor.
   openthreat,
   // The NVD's CVE catalogue, and SURBL's lists with watched domains checked against them.
