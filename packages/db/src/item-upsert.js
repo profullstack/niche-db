@@ -1,6 +1,18 @@
-import { createHash } from 'node:crypto';
+import { createHash } from "node:crypto";
 
-/** Write a batch of items, filtering URLs that were permanently suppressed. */
+const sha256 = (value) =>
+  createHash("sha256").update(String(value)).digest("hex");
+
+/**
+ * Suppression token for a provider's own id. Prefixed so it can never collide
+ * with a URL token; a provider id survives the slug changes a URL does not.
+ */
+export const externalIdToken = (externalId) => sha256(`ext:${externalId}`);
+
+/**
+ * Write a batch of items, filtering items that were permanently suppressed by
+ * URL or by external id (item_suppressions holds sha256 tokens of either).
+ */
 export async function upsertItemBatch({
   collectionId,
   sourceId,
@@ -13,15 +25,16 @@ export async function upsertItemBatch({
   for (const it of items) unique.set(it.externalId, it);
   const rows = [...unique.values()].map((it) => ({
     external_id: it.externalId,
-    url_sha256: it.url ? createHash('sha256').update(String(it.url)).digest('hex') : null,
-    kind: it.kind ?? 'item',
+    url_sha256: it.url ? sha256(it.url) : null,
+    ext_sha256: externalIdToken(it.externalId),
+    kind: it.kind ?? "item",
     title: it.title,
     summary: it.summary ?? null,
     url: it.url ?? null,
     image_url: it.imageUrl ?? null,
     published_at: it.publishedAt ?? null,
     time_known: it.timeKnown ?? true,
-    precision: it.precision ?? 'minute',
+    precision: it.precision ?? "minute",
     tags: it.tags ?? [],
     data: it.data ?? {},
     content_hash: it.contentHash ?? null,
@@ -55,11 +68,13 @@ export async function upsertItemBatch({
            coalesce(r.precision, 'minute'), coalesce(r.tags, '{}'), coalesce(r.data, '{}'),
            r.content_hash, r.dedupe_key
     from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as r(
-      external_id text, url_sha256 text, kind text, title text, summary text, url text,
+      external_id text, url_sha256 text, ext_sha256 text, kind text, title text, summary text, url text,
       image_url text, published_at timestamptz, time_known boolean, precision text,
       tags text[], data jsonb, content_hash text, dedupe_key text)
-    where r.url_sha256 is null or not exists (
-      select 1 from item_suppressions s where s.url_sha256 = r.url_sha256
+    where not exists (
+      select 1 from item_suppressions s
+       where s.url_sha256 = r.ext_sha256
+          or (r.url_sha256 is not null and s.url_sha256 = r.url_sha256)
     )
     on conflict (source_id, external_id) do update set
       kind = excluded.kind, title = excluded.title,
