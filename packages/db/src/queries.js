@@ -1063,6 +1063,10 @@ export async function previousItemData({ sourceId, externalIds }) {
  * what a complete pull of a catalogue no longer lists (see ingest's
  * retireMissing). Bounded, because a catalogue source holds hundreds of rows,
  * not millions; a source that big should not be claiming complete pulls.
+ *
+ * Rows already retired (`data.discontinued`) are left out: they stay missing
+ * for good, and on a source that turns over (an auction) they would in time
+ * fill the limit and hide the rows that still need retiring.
  */
 export async function sourceItemsExcept({ sourceId, keep = [], limit = 5000 }) {
   return sql`
@@ -1071,6 +1075,7 @@ export async function sourceItemsExcept({ sourceId, keep = [], limit = 5000 }) {
     from items
     where source_id = ${sourceId}
       and not (external_id = any(${pgArray(keep)}::text[]))
+      and (data->>'discontinued') is distinct from 'true'
     limit ${limit}
   `;
 }

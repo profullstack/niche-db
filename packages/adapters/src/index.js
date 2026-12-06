@@ -73,6 +73,7 @@ import { fueleconomyCatalog } from './fueleconomy.js';
 import { gcatSatcat } from './gcat.js';
 import { gdacs } from './gdacs.js';
 import { gdelt } from './gdelt.js';
+import { gdeltConflict } from './gdelt-conflict.js';
 import { geonamesCities } from './geonames-cities.js';
 import { githubAgentTopics, githubMcpTopics } from './ghtopics.js';
 import { githubReleases } from './github.js';
@@ -200,6 +201,7 @@ import { gtfsTransit, tflNetwork, transitAlerts } from './transit.js';
 import { tsbb } from './tsbb.js';
 import { tvmazeSchedule } from './tvmaze.js';
 import { tvmazeCatalog } from './tvmaze-catalog.js';
+import { ucdpCandidate, ucdpGed } from './ucdp.js';
 import { ukPoliceCrime } from './ukpolice.js';
 import { upcloudPlans } from './upcloud.js';
 import { usaspendingAwards } from './usaspending.js';
@@ -279,6 +281,9 @@ export const ADAPTERS = [
   nhcCyclones,
   swpcSpaceWeather,
   eonetEvents,
+  ucdpCandidate,
+  ucdpGed,
+  gdeltConflict,
   faaAirportStatus,
   aviationHazards,
   aviationMetar,

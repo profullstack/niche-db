@@ -450,7 +450,7 @@ describe('the hosting collection is registered', () => {
       expect(a.collection).toBe('hosting');
       expect(a.cadenceMinutes).toBe(1440);
     }
-    expect(ADAPTERS.filter((a) => a.collection === 'hosting')).toHaveLength(20);
+    expect(ADAPTERS.filter((a) => a.collection === 'hosting')).toHaveLength(23);
     // The keyed three are seeded paused until their credential exists.
     expect(adapterByName('hetzner-plans').needsEnv).toEqual(['hetznerApiToken']);
     expect(adapterByName('digitalocean-sizes').needsEnv).toEqual(['digitaloceanToken']);
