@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash } from 'node:crypto';
 
-const sha256 = (value) =>
-  createHash("sha256").update(String(value)).digest("hex");
+const sha256 = (value) => createHash('sha256').update(String(value)).digest('hex');
 
 /**
  * Suppression token for a provider's own id. Prefixed so it can never collide
@@ -27,14 +26,14 @@ export async function upsertItemBatch({
     external_id: it.externalId,
     url_sha256: it.url ? sha256(it.url) : null,
     ext_sha256: externalIdToken(it.externalId),
-    kind: it.kind ?? "item",
+    kind: it.kind ?? 'item',
     title: it.title,
     summary: it.summary ?? null,
     url: it.url ?? null,
     image_url: it.imageUrl ?? null,
     published_at: it.publishedAt ?? null,
     time_known: it.timeKnown ?? true,
-    precision: it.precision ?? "minute",
+    precision: it.precision ?? 'minute',
     tags: it.tags ?? [],
     data: it.data ?? {},
     content_hash: it.contentHash ?? null,
