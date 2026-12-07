@@ -171,6 +171,8 @@ export function toItem(card, { subdomain, company, markers = new Map() }) {
   const photoKey = (u) => u.replace(/\/(?:small|medium|large)\.[a-z]+$/i, '');
   const photos = [];
   for (const u of [marker.photo, image]) {
+    // A vacancy without photos gets AppFolio's "no photo" placeholder image.
+    if (/\/no_photo[^/]*$/i.test(u ?? '')) continue;
     if (/^https:\/\//.test(u ?? '') && !photos.some((p) => photoKey(p) === photoKey(u)))
       photos.push(u);
   }
