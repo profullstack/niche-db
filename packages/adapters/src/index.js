@@ -49,6 +49,7 @@ import { coingeckoAssets, cryptoPairs } from './crypto.js';
 import { d0rz } from './d0rz.js';
 import { dealcatcher } from './dealcatcher.js';
 import { dealnews } from './dealnews.js';
+import { detroitLandBank } from './detroit-land-bank.js';
 import { digitaloceanSizes } from './digitalocean.js';
 import { discogsCatalog } from './discogs-catalog.js';
 import { dockerMcp } from './dockermcp.js';
@@ -209,6 +210,7 @@ import { ukPoliceCrime } from './ukpolice.js';
 import { upcloudPlans } from './upcloud.js';
 import { usPropertySales } from './us-property-sales.js';
 import { usaspendingAwards } from './usaspending.js';
+import { usdaResales } from './usda-resales.js';
 import { usgs } from './usgs.js';
 import { vscodeExtensions } from './vscode.js';
 import { vultrPlans } from './vultr.js';
@@ -372,6 +374,8 @@ export const ADAPTERS = [
   ruuster,
   appfolio,
   buildium,
+  usdaResales,
+  detroitLandBank,
   fueleconomyCatalog,
   nhtsaRecalls,
   nhtsaComplaints,

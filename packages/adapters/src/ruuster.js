@@ -59,6 +59,11 @@ const PLACES = {
   'san-mateo-county': county('San Mateo, CA', '60221dac-7b4d-464f-b1c7-0c475933ada4'),
   'alameda-county': county('Alameda, CA', '1da3aa1e-91b0-48a6-b0b5-2f091ef1e332'),
   'san-francisco': county('San Francisco, CA', '6594cd2a-a285-4981-8485-29362d91321f'),
+  'contra-costa-county': county('Contra Costa, CA', 'b4ca7fa7-0b92-4054-9351-09a4394b8747'),
+  'marin-county': county('Marin, CA', 'a755eff2-a6f2-4981-96ab-5165d85899a5'),
+  'sonoma-county': county('Sonoma, CA', '22f32881-0442-4b81-9449-adbb8b4dddcb'),
+  'napa-county': county('Napa, CA', '87a5f0ef-e7c8-45ac-8df7-8298b36ad584'),
+  'solano-county': county('Solano, CA', 'd8a6d1b6-68ce-45d2-bf5e-f254d78db2b7'),
   'santa-cruz-county': county('Santa Cruz, CA', '800e4b72-53d8-49df-811a-f6b6eaf53224'),
   'monterey-county': county('Monterey, CA', 'e908b74e-2c8d-45e8-9011-fa6d2f90a329'),
   'sacramento-county': county('Sacramento, CA', 'd468f392-60d2-4536-8e2d-c83e8c26a605'),
@@ -76,6 +81,11 @@ const PLACE_NAMES = {
   'san-mateo-county': 'San Mateo County',
   'alameda-county': 'Alameda County (Oakland)',
   'san-francisco': 'San Francisco',
+  'contra-costa-county': 'Contra Costa County',
+  'marin-county': 'Marin County',
+  'sonoma-county': 'Sonoma County',
+  'napa-county': 'Napa County',
+  'solano-county': 'Solano County',
   'santa-cruz-county': 'Santa Cruz County',
   'monterey-county': 'Monterey County',
   'sacramento-county': 'Sacramento County',
@@ -88,13 +98,27 @@ const PLACE_NAMES = {
   oakland: 'Oakland',
   riverside: 'Riverside',
 };
-// Rentals first, for every California metro the brokerage's MLSes cover.
-const RENTAL_PLACES = [
+/*
+ * The SF Bay Area (property.pit.world's home view) is kept whole: every one of
+ * its nine counties plus Santa Cruz, for rent and for sale, refreshed at least
+ * every six hours. These defaults are `refresh`, so a change here reaches the
+ * stored source rows on the next boot.
+ */
+export const BAY_AREA = [
   'santa-clara-county',
   'san-francisco',
   'alameda-county',
   'san-mateo-county',
+  'contra-costa-county',
+  'marin-county',
+  'sonoma-county',
+  'napa-county',
+  'solano-county',
   'santa-cruz-county',
+];
+// Rentals for every California metro the brokerage's MLSes cover.
+const RENTAL_PLACES = [
+  ...BAY_AREA,
   'monterey-county',
   'sacramento-county',
   'los-angeles',
@@ -103,9 +127,32 @@ const RENTAL_PLACES = [
   'riverside-county',
   'san-bernardino-county',
 ];
-// Homes for sale where the walk is small enough to stay gentle (LA's 9,000+
-// would mean that many detail requests per refresh).
-const SALE_PLACES = ['san-francisco', 'santa-cruz-county', 'san-diego', 'oakland', 'riverside'];
+/*
+ * Homes for sale. Bay Area counties hold 400 to 3,900 listings each, so these
+ * walk in summary mode (`details: false`): the list page's cards joined to the
+ * map view's coordinates, with no per-listing request. Alameda and Santa Clara
+ * reuse the older Oakland and San Jose source rows (below), now county-wide.
+ */
+const SALE_PLACES = [
+  'san-francisco',
+  'san-mateo-county',
+  'contra-costa-county',
+  'marin-county',
+  'sonoma-county',
+  'napa-county',
+  'solano-county',
+  'santa-cruz-county',
+  'san-diego',
+  'riverside',
+];
+const saleConfig = (key) => ({
+  savedSearchUrl: metroSearch(PLACES[key], { rental: false }),
+  pages: 100,
+  currency: 'USD',
+  resumeMinutes: 5,
+  details: false,
+});
+const bay = (key) => BAY_AREA.includes(key);
 
 export const METRO_SOURCES = [
   ...RENTAL_PLACES.map((key) => ({
@@ -113,6 +160,7 @@ export const METRO_SOURCES = [
     name: `${PLACE_NAMES[key]} rentals: Ruuster MLS search`,
     description: `Active residential lease listings in ${PLACE_NAMES[key]}, CA from the brokerage's MLS feeds, with the monthly rent, photos, coordinates and listing agent. A listing that leaves the search is kept and marked off market.`,
     cadenceMinutes: 360,
+    ...(bay(key) ? { refresh: true } : {}),
     config: {
       savedSearchUrl: metroSearch(PLACES[key], { rental: true }),
       pages: 20,
@@ -123,15 +171,29 @@ export const METRO_SOURCES = [
   ...SALE_PLACES.map((key) => ({
     slug: `ruuster-${key}-homes-for-sale`,
     name: `${PLACE_NAMES[key]} homes for sale: Ruuster MLS search`,
-    description: `Active homes for sale in ${PLACE_NAMES[key]}, CA from the brokerage's MLS feeds, with price, photos, coordinates and listing agent. A listing that leaves the search is kept and marked off market.`,
-    cadenceMinutes: 720,
-    config: {
-      savedSearchUrl: metroSearch(PLACES[key], { rental: false }),
-      pages: 20,
-      currency: 'USD',
-      resumeMinutes: 5,
-    },
+    description: `Active homes for sale in ${PLACE_NAMES[key]}, CA from the brokerage's MLS feeds, with price, photos and coordinates. A listing that leaves the search is kept and marked off market.`,
+    cadenceMinutes: bay(key) ? 360 : 720,
+    ...(bay(key) ? { refresh: true } : {}),
+    config: bay(key)
+      ? saleConfig(key)
+      : {
+          savedSearchUrl: metroSearch(PLACES[key], { rental: false }),
+          pages: 20,
+          currency: 'USD',
+          resumeMinutes: 5,
+        },
   })),
+  // The first Oakland and San Jose sources, made county-wide for Alameda and
+  // Santa Clara so their stored rows (and items) carry on under the same slug.
+  {
+    slug: 'ruuster-oakland-homes-for-sale',
+    name: 'Alameda County (Oakland) homes for sale: Ruuster MLS search',
+    description:
+      "Active homes for sale in Alameda County (Oakland), CA from the brokerage's MLS feeds, with price, photos and coordinates. A listing that leaves the search is kept and marked off market.",
+    cadenceMinutes: 360,
+    refresh: true,
+    config: saleConfig('alameda-county'),
+  },
 ];
 
 const UI_PARAMS = new Set([
@@ -179,6 +241,15 @@ const bounded = (v, fallback, min, max) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.floor(n))) : fallback;
 };
 const digest = (v) => createHash('sha256').update(v).digest('hex');
+const MAP_SPAN = 20;
+
+/** "Mill Valley, CA 94941" (a card's second address line) as city, state and ZIP. */
+export function cityLine(v) {
+  const m = String(v ?? '')
+    .trim()
+    .match(/^(.+?),\s*([A-Z]{2})(?:\s+(\d{5})(?:-\d{4})?)?$/);
+  return m ? { city: m[1].trim(), state: m[2], postalCode: m[3] ?? null } : {};
+}
 const urlOrNull = (v) => (typeof v === 'string' && /^https?:\/\//i.test(v) ? v : null);
 
 /** Turn an agent's browser search into the same public GET the page uses. */
@@ -260,7 +331,14 @@ export function toItem(row, { origin, agentSlug, currency = 'USD' }, externalId 
     ] ??
     unified ??
     clean(row.subType) ??
-    clean(row.type);
+    // A summary card has only the MLS property type: "Residential" says
+    // nothing a reader can filter on, the others map cleanly.
+    { residentialincome: 'multi-family', land: 'land', manufacturedinpark: 'manufactured' }[
+      clean(row.type)
+        ?.toLowerCase()
+        .replace(/[^a-z]/g, '') ?? ''
+    ] ??
+    null;
   const lotSizeAcres = numeric(row.lotSizeAcres);
   const coordinates = row.location?.coordinates;
   // Ruuster's response uses [latitude, longitude], despite calling this a Point.
@@ -365,13 +443,24 @@ export const ruuster = defineAdapter({
       type: 'number',
       help: 'A search bigger than one run continues after this pause (1 by default).',
     },
+    {
+      key: 'details',
+      label: 'Fetch each listing',
+      type: 'select',
+      options: ['true', 'false'],
+      help: 'false reads only the result cards and map coordinates (no description or MLS attribution), for searches of thousands.',
+    },
   ],
   defaults: { pages: 20, currency: 'USD', resumeMinutes: 1 },
   defaultSources: [
     {
+      // Began as one agent's San Jose saved search (SAN_JOSE_SEARCH); now all
+      // of Santa Clara County for sale, under the same slug.
       slug: 'ruuster-san-jose-homes',
-      name: 'San Jose homes: Ruuster saved search',
-      config: { savedSearchUrl: SAN_JOSE_SEARCH, pages: 20, currency: 'USD' },
+      name: 'Santa Clara County (San Jose) homes for sale: Ruuster MLS search',
+      cadenceMinutes: 360,
+      refresh: true,
+      config: saleConfig('santa-clara-county'),
     },
     ...METRO_SOURCES,
   ],
@@ -410,8 +499,28 @@ export const ruuster = defineAdapter({
     };
     const hasTime = () => Date.now() + 1000 < deadline;
 
+    /*
+     * Summary mode reads coordinates from the page's map view: `view=map`
+     * returns up to 200 rows with their location, and its page N starts at
+     * the same row as list page N (row (N-1)*10), so one map page covers
+     * list pages N..N+19.
+     */
+    const withDetails = config.details !== false && config.details !== 'false';
+    const located = new Map();
+    let mapFrom = -Infinity;
+    const readMap = async (from) => {
+      const params = new URLSearchParams(search.params);
+      params.set('page', String(from));
+      params.set('view', 'map');
+      const doc = await get(`${search.origin}/api/listings?${params}`);
+      if (!Array.isArray(doc?.records)) throw new Error('ruuster returned an invalid map page');
+      located.clear();
+      for (const r of doc.records) if (r?.id && r.location) located.set(r.id, r.location);
+      mapFrom = from;
+    };
+
     for (let n = 0; n < pages && hasTime(); n++) {
-      if (details >= detailBudget) break;
+      if (withDetails && details >= detailBudget) break;
       search.params.set('page', String(page));
       const doc = await get(`${search.origin}/api/listings?${search.params}`);
       if (!Array.isArray(doc?.records) || !Number.isInteger(doc.totalCount) || doc.totalCount < 0) {
@@ -429,12 +538,32 @@ export const ruuster = defineAdapter({
         const key = listingKey(card);
         if (!card?.id || !key) throw new Error('ruuster returned a listing without an identity');
         if (!seen.has(key)) {
-          if (details >= detailBudget || !hasTime()) break;
-          const detail = await get(`${search.origin}/api/listings/${encodeURIComponent(card.id)}`);
-          if (!detail || detail.id !== card.id)
-            throw new Error('ruuster returned invalid listing details');
-          details++;
-          const item = toItem({ ...card, ...detail }, { ...search, currency }, key);
+          if (!hasTime()) break;
+          let row;
+          if (withDetails) {
+            if (details >= detailBudget) break;
+            const detail = await get(
+              `${search.origin}/api/listings/${encodeURIComponent(card.id)}`,
+            );
+            if (!detail || detail.id !== card.id)
+              throw new Error('ruuster returned invalid listing details');
+            details++;
+            row = { ...card, ...detail };
+          } else {
+            if (!(mapFrom <= page && page < mapFrom + MAP_SPAN)) await readMap(page);
+            let location = located.get(card.id);
+            // A card the map page missed (the order shifted between the two
+            // requests) gets its one detail request, while the budget lasts.
+            if (!location && details < detailBudget) {
+              const detail = await get(
+                `${search.origin}/api/listings/${encodeURIComponent(card.id)}`,
+              );
+              details++;
+              if (detail?.id === card.id) location = detail.location;
+            }
+            row = { ...cityLine(card.secondAddress), ...card, location };
+          }
+          const item = toItem(row, { ...search, currency }, key);
           if (item) items.push(item);
           seen.add(key);
         }

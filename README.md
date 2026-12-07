@@ -38,7 +38,7 @@ Adapters are one file each in `packages/adapters/src`. One hundred and sixty-one
 | blockchain | `blockchain-providers`: a reviewed directory of free public APIs, with chains, capabilities, endpoints, documentation and access limits; `/blockchain` and `/c/blockchain` | no; upstream limits and production suitability are recorded per provider |
 | crime | `socrata-crime`, `uk-police-crime`, `fbi-crime-estimates`, `police-updates` (39 California police feeds; [source coverage](docs/police-sources.md)) | FBI only (free api.data.gov key) |
 | public-money | `usaspending-awards`, `ocds-tenders`, `ted-notices` | no |
-| housing | `uk-land-registry`, `freddie-mac-rates`, `building-permits`, `ruuster` (agent saved searches and California metro rentals), `appfolio` and `buildium` (property managers' public vacancy pages) | no |
+| housing | `uk-land-registry`, `freddie-mac-rates`, `building-permits`, `ruuster` (agent saved searches and California metro rentals), `appfolio` and `buildium` (property managers' public vacancy pages), `usda-resales` and `detroit-land-bank` (government sellers' homes for sale) | no |
 | jobs | `bls-series`, `eurostat`, `warn-layoffs`, `agenticjobs` | no |
 | population | `worldbank-population` (every country, World Bank WDI, CC BY 4.0), `census-acs` (every US state, city and ZIP code from the ACS 5-year Summary File, public domain), `geonames-cities` (cities of 15,000+ everywhere else and their regions, CC BY 4.0); browse the tree at `/population`, or `/api/v1/population/{key}` | no |
 | events | `musicbrainz-events` (about 126,000 concerts, festivals and shows from the MusicBrainz JSON dumps: performers by role, venue with coordinates, date and local start time, setlist, ticketing and setlist.fm links; CC0), `wikidata-festivals` (every music festival on Wikidata with website, place, genres and its MusicBrainz series; CC0). No ticket prices: Ticketmaster and SeatGeek terms forbid storing their data, and StubHub and Vivid Seats offer only affiliate programmes | no |
@@ -163,6 +163,16 @@ as positional arguments. Ruuster's terms restrict automated access without
 written consent, and its IDX notice limits reuse; deploying this adapter does
 not grant redistribution rights: https://realestateexperts.ruuster.com/terms-of-service.
 
+The SF Bay Area is kept whole: all nine counties plus Santa Cruz have a rental
+and a for-sale source, refreshed every 6 hours (`refresh: true`, so the seed's
+config and cadence reach stored rows on boot). Alameda and Santa Clara for-sale
+reuse the older `ruuster-oakland-homes-for-sale` and `ruuster-san-jose-homes`
+rows, now county-wide. For-sale searches of thousands run with
+`details: false`: the list page's cards (price, beds, baths, square feet,
+photos) are joined to the map view's coordinates (`view=map` returns 200 rows,
+and its page N starts at list page N's first row), with a detail request only
+for a card the map missed. Those rows carry no description or MLS attribution.
+
 ## Property managers' vacancy pages (rentals)
 
 `appfolio-<company>` reads `https://<company>.appfolio.com/listings`, the page a
@@ -179,6 +189,27 @@ the monthly rent as `price`, `attribution.office`, and the tags `rental`,
 page is kept and marked off market. The seeded companies are picked so the 20
 largest US metros have rentals; add one by creating a source with its
 `subdomain`. Feeds: `/f/rental-listings`, `/f/homes-for-sale`.
+
+AppFolio's listings Terms of Service (appfolio.com/terms/listings, linked from
+every listings page) forbid robots, spiders and scraping even though its
+robots.txt allows the index pages; no AppFolio companies are added beyond the
+original seeds until that is settled. Rentvine (`<company>.rentvine.com`,
+JSON at `/api/public/listings`) was evaluated and left out for the same reason,
+as were HUD Home Store and realestatesales.gov (robots.txt disallows all),
+Fannie Mae HomePath (terms forbid scraping and commercial use), and VA's VRM
+listings (terms forbid automated access).
+
+## Government sellers (homes for sale)
+
+`usda-resales` reads https://properties.sc.egov.usda.gov/resales, the federal
+site where USDA Rural Development sells foreclosed single- and multi-family
+housing and the Farm Service Agency sells farms. It posts each search for every
+state the page offers and geocodes new addresses with the Census geocoder.
+`detroit-land-bank` reads the JSON the Detroit Land Bank Authority embeds in
+https://buildingdetroit.org/properties (Rehabbed & Ready, Own It Now and
+auctions, with coordinates). Both write `isRental: false`, `data.seller` and a
+`seller:<x>` tag (`seller:usda`, `seller:detroit-land-bank`) plus
+`government-sale`, so a reader can label them.
 
 MusicBrainz web-service requests share a process-wide queue with at least 1.1
 seconds between requests. A 429 or 503 retries up to three times with 5, 15 and
