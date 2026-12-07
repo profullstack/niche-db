@@ -1,4 +1,5 @@
 import { config } from '@nichedb/config';
+import { normaliseZip } from '@nichedb/core/population';
 import * as auto from '@nichedb/db/automotive';
 import * as q from '@nichedb/db/queries';
 import { callerAddress } from '../lib/auth-throttle.js';
@@ -17,6 +18,7 @@ import {
 } from '../lib/automotive.js';
 import { render } from '../lib/http.js';
 import { vinReport } from '../lib/vin-history.js';
+import { milesBand, valuationProvider, valueReport } from '../lib/vin-value.js';
 import { AutomotivePage } from '../views/automotive.jsx';
 
 /**
@@ -94,25 +96,51 @@ async function meterLookup(c, { charge = true } = {}) {
   );
 }
 
+/**
+ * Whether answering costs us nothing, so that it costs the caller nothing.
+ *
+ * A VIN already decoded is free to read again. A price is the exception: the
+ * valuation provider is metered per call, so a market or a mileage it has not
+ * been asked about yet is a new lookup even on a familiar VIN. Without this a
+ * known VIN could be priced in every ZIP code in the country for nothing.
+ */
+async function alreadyAnswered(vin, { miles = null, zip = null } = {}) {
+  const seen = await auto.getVin(vin).catch(() => null);
+  if (!seen) return false;
+  const market = normaliseZip(zip ?? '');
+  if (!market || !valuationProvider()) return true;
+  const priced = await auto
+    .getVinValuation(
+      { vin, zip: market, milesBand: milesBand(miles) },
+      config.automotive.valuationTtlDays * 24 * 3600,
+    )
+    .catch(() => null);
+  return Boolean(priced);
+}
+
 export function registerAutomotive(app) {
   /* --------------------------------------------------------------- pages -- */
 
   app.get('/vin', async (c) => {
     const vin = normaliseVin(c.req.query('vin') ?? '');
     const miles = num(c.req.query('miles'));
+    const zip = (c.req.query('zip') ?? '').trim();
     let profile = null;
     let error = null;
     if (vin) {
-      const seenBefore = await auto.getVin(vin).catch(() => null);
+      const seenBefore = await alreadyAnswered(vin, { miles, zip });
       const blocked = await meterLookup(c, { charge: !seenBefore });
       if (blocked) {
         error = `Free lookups for this hour are used up. Premium is $${(config.premium.dayCents / 100).toFixed(2)} a day or $${(config.premium.monthCents / 100).toFixed(0)} a month and includes them.`;
       } else {
         // `?part=` narrows the parts searches. The JSON endpoint already
         // honoured it; the page was dropping it on the floor.
-        profile = await vehicleProfile({ vin, miles, part: c.req.query('part') ?? '' }).catch(
-          (err) => ({ error: err.message }),
-        );
+        profile = await vehicleProfile({
+          vin,
+          miles,
+          zip,
+          part: c.req.query('part') ?? '',
+        }).catch((err) => ({ error: err.message }));
         error = profile?.error ?? null;
       }
     }
@@ -126,6 +154,7 @@ export function registerAutomotive(app) {
           user={c.get('user')}
           vin={vin}
           miles={miles}
+          zip={zip}
           profile={profile?.error ? null : profile}
           error={error}
           stats={stats}
@@ -157,6 +186,7 @@ export function registerAutomotive(app) {
         endpoints: [
           `${base}/vin/{vin}`,
           `${base}/history/{vin}`,
+          `${base}/value/{vin}?miles=&zip=`,
           `${base}/vehicle/{year}/{make}/{model}`,
           `${base}/recalls`,
           `${base}/mechanics`,
@@ -181,7 +211,18 @@ export function registerAutomotive(app) {
           // section will and will not contain before it spends a lookup.
           configured: Boolean(config.automotive.historyUrl),
         },
+        {
+          name: 'Valuation provider',
+          use: 'trade-in, private-party and dealer-retail estimates by VIN, mileage and ZIP code',
+          licence: 'licensed estimate through a configured provider',
+          configured: Boolean(valuationProvider()),
+        },
       ],
+      value: {
+        endpoint: `${base}/value/{vin}?miles=&zip=`,
+        basis: 'provider-estimate',
+        note: 'Three figures for one car: trade-in, private party and dealer retail. Dealer retail is the provider\u2019s estimate; a figure the provider did not price is derived from it and marked `basis: "derived"` with the ratio used. Needs a ZIP code, because a price is local. An estimate, not an offer.',
+      },
       rating: {
         endpoint: `${base}/history/{vin}`,
         basis: 'nichedb-computed',
@@ -211,7 +252,8 @@ export function registerAutomotive(app) {
 
   app.get('/api/v1/automotive/vin/:vin', async (c) => {
     const vin = normaliseVin(c.req.param('vin'));
-    const seenBefore = await auto.getVin(vin).catch(() => null);
+    const zip = (c.req.query('zip') ?? '').trim();
+    const seenBefore = await alreadyAnswered(vin, { miles: num(c.req.query('miles')), zip });
     const blocked = await meterLookup(c, { charge: !seenBefore });
     if (blocked) return blocked;
     const full = c.req.query('full') !== 'false';
@@ -223,6 +265,7 @@ export function registerAutomotive(app) {
     const profile = await vehicleProfile({
       vin,
       miles: num(c.req.query('miles')),
+      zip,
       part: c.req.query('part') ?? '',
       lat: point?.lat ?? null,
       lon: point?.lon ?? null,
@@ -275,6 +318,41 @@ export function registerAutomotive(app) {
         confidence: r.confidence,
         computedAt: r.computed_at,
       })),
+    });
+  });
+
+  /**
+   * What the car is worth, on its own: trade-in, private party and dealer
+   * retail for one VIN at one mileage in one ZIP code. The same section the
+   * VIN profile carries when it is given a ZIP, without the rest of it.
+   */
+  app.get('/api/v1/automotive/value/:vin', async (c) => {
+    const vin = normaliseVin(c.req.param('vin'));
+    const miles = num(c.req.query('miles'));
+    const zip = (c.req.query('zip') ?? '').trim();
+    const seenBefore = await alreadyAnswered(vin, { miles, zip });
+    const blocked = await meterLookup(c, { charge: !seenBefore });
+    if (blocked) return blocked;
+
+    const decode = await decodeVin(vin).catch((err) => ({ error: err.message }));
+    if (decode?.error && !decode.make) return c.json({ vin, error: decode.error }, 400);
+
+    const value = await valueReport({
+      vin,
+      miles,
+      zip,
+      modelYear: decode.modelYear,
+      refresh: c.req.query('refresh') === 'true',
+    });
+    return c.json({
+      vehicle: {
+        year: decode.modelYear,
+        make: decode.make,
+        model: decode.model,
+        trim: decode.decoded?.Trim ?? null,
+        vin,
+      },
+      ...value,
     });
   });
 

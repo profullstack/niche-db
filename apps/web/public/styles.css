@@ -1100,6 +1100,42 @@ td.evidence {
   color: var(--err);
 }
 
+/* Three prices side by side, because the point is the gap between them. The
+   figures use tabular numerals so the three read as a column of money. */
+.values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.value-figure {
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel2);
+}
+.value-figure p {
+  margin: 0;
+}
+.value-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.value-amount {
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.value-figure .value-range {
+  margin-bottom: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
 .report-block {
   margin: 1.25rem 0;
 }

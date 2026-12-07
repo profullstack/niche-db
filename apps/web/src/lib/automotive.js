@@ -1,6 +1,7 @@
 import { config } from '@nichedb/config';
 import * as auto from '@nichedb/db/automotive';
 import { vinReport } from './vin-history.js';
+import { valueReport } from './vin-value.js';
 
 /**
  * One car, everything known about it.
@@ -30,6 +31,10 @@ import { vinReport } from './vin-history.js';
  *   history      NMVTIS title brands and total-loss records, through a
  *                configured provider. Absent unless one is configured, and
  *                absent is never rendered as clean.
+ *   value        What it is worth as a trade-in, between two people and on a
+ *                dealer's lot, from a configured valuation provider and only
+ *                when a ZIP code is given. Figures the provider did not price
+ *                are derived and say so. See `vin-value.js`.
  *   maintenance  OURS, and marked so. Nobody publishes manufacturer service
  *                schedules under a licence we can redistribute, so this is a
  *                mileage-and-age model over the powertrain we decoded, not the
@@ -866,6 +871,7 @@ export async function vehicleProfile({
   make = null,
   model = null,
   miles = null,
+  zip = null,
   lat = null,
   lon = null,
   radiusMiles = 10,
@@ -888,28 +894,32 @@ export async function vehicleProfile({
     };
 
   const wantPlaces = includePlaces && typeof lat === 'number' && typeof lon === 'number';
-  const [recalls, complaints, rating, economy, stored, mechanics, partsShops] = await Promise.all([
-    recallsFor({ year, make, model }).catch(() => []),
-    complaintsFor({ year, make, model }).catch(() => ({ total: 0, byComponent: [], recent: [] })),
-    ratingFor({ year, make, model }).catch(() => null),
-    economyFor({ year, make, model }).catch(() => null),
-    auto
-      .itemsForVehicle({
-        tags: [String(year), slug(make), slug(model)],
-        limit: 20,
-      })
-      .catch(() => []),
-    wantPlaces
-      ? placesNear({ ...PLACE_BUDGET, lat, lon, radiusMiles, kind: 'car_repair' }).catch(() => ({
-          places: [],
-        }))
-      : Promise.resolve(null),
-    wantPlaces
-      ? placesNear({ ...PLACE_BUDGET, lat, lon, radiusMiles, kind: 'car_parts' }).catch(() => ({
-          places: [],
-        }))
-      : Promise.resolve(null),
-  ]);
+  const [recalls, complaints, rating, economy, stored, mechanics, partsShops, value] =
+    await Promise.all([
+      recallsFor({ year, make, model }).catch(() => []),
+      complaintsFor({ year, make, model }).catch(() => ({ total: 0, byComponent: [], recent: [] })),
+      ratingFor({ year, make, model }).catch(() => null),
+      economyFor({ year, make, model }).catch(() => null),
+      auto
+        .itemsForVehicle({
+          tags: [String(year), slug(make), slug(model)],
+          limit: 20,
+        })
+        .catch(() => []),
+      wantPlaces
+        ? placesNear({ ...PLACE_BUDGET, lat, lon, radiusMiles, kind: 'car_repair' }).catch(() => ({
+            places: [],
+          }))
+        : Promise.resolve(null),
+      wantPlaces
+        ? placesNear({ ...PLACE_BUDGET, lat, lon, radiusMiles, kind: 'car_parts' }).catch(() => ({
+            places: [],
+          }))
+        : Promise.resolve(null),
+      // A price is asked for only when a ZIP code came with the car: the provider
+      // is metered, and a lookup that did not ask for a price does not buy one.
+      valueReport({ vin: decode?.vin ?? null, miles, zip, modelYear: year }).catch(() => null),
+    ]);
 
   const powertrain = powertrainOf({ decoded: decode?.decoded ?? {}, economy });
   const urgent = recalls.filter((r) => r.doNotDrive || r.parkOutside);
@@ -946,7 +956,12 @@ export async function vehicleProfile({
       ratingConfidence: report?.rating?.confidence ?? null,
       crashesOnThisBuild: report?.accidents?.build?.crashes ?? null,
       titleRecordChecked: report?.history?.available ?? false,
+      // Null unless a ZIP code was given and a provider priced the car.
+      tradeInValue: value?.available ? value.tradeIn.amount : null,
+      privatePartyValue: value?.available ? value.privateParty.amount : null,
+      dealerRetailValue: value?.available ? value.dealerRetail.amount : null,
     },
+    value,
     // The report, in the three shapes people read it in: a score with its
     // working shown, the accident evidence behind it, and a dated timeline.
     score: report?.rating ?? null,
@@ -979,6 +994,14 @@ export async function vehicleProfile({
       { name: 'NHTSA NCAP crash tests', licence: 'US public domain' },
       { name: 'EPA/DOE fueleconomy.gov', licence: 'US public domain' },
       { name: 'OpenStreetMap', licence: 'ODbL, © OpenStreetMap contributors' },
+      ...(value?.available
+        ? [
+            {
+              name: `${value.provider} (valuation)`,
+              licence: 'licensed estimate, not redistributed in bulk',
+            },
+          ]
+        : []),
     ],
   };
 }
