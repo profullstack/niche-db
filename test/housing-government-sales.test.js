@@ -290,6 +290,7 @@ describe('Buildium seeds', () => {
     const per = (m) => BUILDIUM_COMPANIES.filter((c) => c.metro === m).length;
     expect(per('Boston')).toBeGreaterThanOrEqual(30);
     expect(per('New York')).toBeGreaterThanOrEqual(20);
+    expect(per('SF Bay Area')).toBeGreaterThanOrEqual(40);
     for (const m of ['Chicago', 'Miami', 'Atlanta', 'Detroit', 'Tampa']) {
       expect(per(m), m).toBeGreaterThan(0);
     }
