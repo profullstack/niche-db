@@ -27,7 +27,8 @@ import {
 import { METRO_SOURCES, parseSearch, ruuster, toItem } from '../packages/adapters/src/ruuster.js';
 import { normaliseItem } from '../packages/core/src/adapter.js';
 
-process.env.DATABASE_URL ??= 'postgres://test:test@localhost:5432/test';
+// Seed and ingest read the variable at import; nothing here connects.
+process.env.DATABASE_URL ??= 'postgres://localhost:5432/test';
 process.env.SITE_URL ??= 'https://nichedb.test';
 const { retireMissing } = await import('../packages/core/src/ingest.js');
 const { DEFAULT_FEEDS } = await import('../packages/core/src/seed.js');
