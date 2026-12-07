@@ -10,6 +10,8 @@ import {
 import { normaliseItem } from '../packages/core/src/adapter.js';
 
 const search = parseSearch(SAN_JOSE_SEARCH);
+// Ruuster serves no robots.txt; every walk asks first.
+const noRobots = async () => new Response('', { status: 404 });
 const property = (n = 1, extra = {}) => ({
   id: `uuid-${n}`,
   mlsRecordId: `ML${n}`,
@@ -46,6 +48,7 @@ function context(rows, overrides = {}) {
     budget: 150,
     deadline: Date.now() + 60000,
     http: {
+      request: noRobots,
       json: async (url) => {
         calls.push(url);
         const u = new URL(url);
@@ -208,12 +211,17 @@ describe('Ruuster ingestion', () => {
   });
   test('invalid pages and failed details fail rather than advancing a successful cursor', async () => {
     await expect(
-      ruuster.pull(context([], { http: { json: async () => ({ error: 'login required' }) } })),
+      ruuster.pull(
+        context([], {
+          http: { request: noRobots, json: async () => ({ error: 'login required' }) },
+        }),
+      ),
     ).rejects.toThrow('invalid listing page');
     await expect(
       ruuster.pull(
         context([property()], {
           http: {
+            request: noRobots,
             json: async (url) => {
               if (new URL(url).pathname === '/api/listings')
                 return { records: [property()], totalCount: 1 };

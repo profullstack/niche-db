@@ -2004,6 +2004,22 @@ export const DEFAULT_FEEDS = [
   },
   {
     collection: 'housing',
+    slug: 'rental-listings',
+    name: 'Homes and apartments for rent',
+    description:
+      'Rental listings with the monthly rent, beds, baths, photos and map position: California MLS lease listings, and the vacancies property managers publish on their own AppFolio and Buildium pages. A listing that leaves its source is kept, marked off market.',
+    query: { kinds: ['property-listing'], tags: ['rental'] },
+  },
+  {
+    collection: 'housing',
+    slug: 'homes-for-sale',
+    name: 'Homes for sale',
+    description:
+      'Active MLS listings of homes for sale in California metros, with price, photos, map position and the listing agent.',
+    query: { kinds: ['property-listing'], tags: ['for-sale'] },
+  },
+  {
+    collection: 'housing',
     slug: 'property-sales',
     name: 'Property sales',
     description:
