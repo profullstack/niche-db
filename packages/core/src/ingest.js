@@ -141,7 +141,13 @@ export async function runSource(
       totals.updated += w.updated;
       // A pull that says it read the whole catalogue lets the adapter mark what it no longer lists.
       if (result?.complete === true && typeof adapter.retire === 'function') {
-        totals.updated += await retireMissing({ source, adapter, items: result.items, log: l });
+        totals.updated += await retireMissing({
+          source,
+          adapter,
+          items: result.items,
+          keepIds: result.keep,
+          log: l,
+        });
       }
     }
 
@@ -387,8 +393,25 @@ async function writeBatch({ source, adapter, items: raw, log }) {
  * the adapter's own `complete` test is what stands between a short answer and
  * the stored rows.
  */
-export async function retireMissing({ source, adapter, items, log = () => {}, query = q }) {
-  const keep = (items ?? []).map(normaliseItem).filter(Boolean);
+export async function retireMissing({
+  source,
+  adapter,
+  items,
+  keepIds,
+  log = () => {},
+  query = q,
+}) {
+  /*
+   * A walk spread over several runs (a Ruuster search resuming page by page)
+   * returns only its last run's items, so it names everything the whole walk
+   * saw in `keep` instead; those ids, not this run's items, are what is still
+   * listed.
+   */
+  const keep = Array.isArray(keepIds)
+    ? [...new Set(keepIds.map((id) => String(id ?? '').slice(0, 500)).filter(Boolean))].map(
+        (externalId) => ({ externalId }),
+      )
+    : (items ?? []).map(normaliseItem).filter(Boolean);
   const missing = await query.sourceItemsExcept({
     sourceId: source.id,
     keep: keep.map((it) => it.externalId),

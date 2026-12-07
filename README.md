@@ -38,7 +38,7 @@ Adapters are one file each in `packages/adapters/src`. One hundred and sixty-one
 | blockchain | `blockchain-providers`: a reviewed directory of free public APIs, with chains, capabilities, endpoints, documentation and access limits; `/blockchain` and `/c/blockchain` | no; upstream limits and production suitability are recorded per provider |
 | crime | `socrata-crime`, `uk-police-crime`, `fbi-crime-estimates`, `police-updates` (39 California police feeds; [source coverage](docs/police-sources.md)) | FBI only (free api.data.gov key) |
 | public-money | `usaspending-awards`, `ocds-tenders`, `ted-notices` | no |
-| housing | `uk-land-registry`, `freddie-mac-rates`, `building-permits`, `ruuster` (agent saved searches) | no |
+| housing | `uk-land-registry`, `freddie-mac-rates`, `building-permits`, `ruuster` (agent saved searches and California metro rentals), `appfolio` and `buildium` (property managers' public vacancy pages) | no |
 | jobs | `bls-series`, `eurostat`, `warn-layoffs`, `agenticjobs` | no |
 | population | `worldbank-population` (every country, World Bank WDI, CC BY 4.0), `census-acs` (every US state, city and ZIP code from the ACS 5-year Summary File, public domain), `geonames-cities` (cities of 15,000+ everywhere else and their regions, CC BY 4.0); browse the tree at `/population`, or `/api/v1/population/{key}` | no |
 | events | `musicbrainz-events` (about 126,000 concerts, festivals and shows from the MusicBrainz JSON dumps: performers by role, venue with coordinates, date and local start time, setlist, ticketing and setlist.fm links; CC0), `wikidata-festivals` (every music festival on Wikidata with website, place, genres and its MusicBrainz series; CC0). No ticket prices: Ticketmaster and SeatGeek terms forbid storing their data, and StubHub and Vivid Seats offer only affiliate programmes | no |
@@ -144,8 +144,17 @@ omitted. The worker's detail budget and deadline are respected, with a cursor
 for unfinished pages; completed walks start from page one on the next refresh.
 
 Items retain the last status observed while matching the search. A property
-disappearing from a search is not evidence that it sold, and this source does
-not revisit every historical listing after it leaves the search.
+disappearing from a search is not evidence that it sold, so when a walk
+finishes, the rows it did not see are kept and marked `status: "Off market"`
+(never deleted); a later walk that lists them again restores them.
+
+The `ruuster-<place>-rentals` sources (every 6 hours) read the same page with
+`isRental=true`, the page's own switch for lease listings (`type=ResidentialLease`
+is ignored), for twelve California counties and cities; five
+`ruuster-<place>-homes-for-sale` sources (every 12 hours) cover the smaller sale
+walks. The brokerage's MLS feeds are California only, so every other metro's
+rentals come from property managers. Big walks continue every 5 minutes
+(`resumeMinutes`) rather than every minute.
 
 Run `bun run ingest ruuster-san-jose-homes` against the configured database, or
 export without a database with `bun scripts/scrape-ruuster.js > properties.json`.
@@ -153,6 +162,23 @@ The export also accepts a saved-search URL and an optional new output filename
 as positional arguments. Ruuster's terms restrict automated access without
 written consent, and its IDX notice limits reuse; deploying this adapter does
 not grant redistribution rights: https://realestateexperts.ruuster.com/terms-of-service.
+
+## Property managers' vacancy pages (rentals)
+
+`appfolio-<company>` reads `https://<company>.appfolio.com/listings`, the page a
+manager publishes to share its vacancies. Its robots.txt allows only `/listings`
+and `/listings/listings` with a 10 second Crawl-delay, so the adapter reads those
+index pages only (detail pages are linked, never fetched). Each card gives rent,
+beds, baths, square feet and the available date; the page's map markers give
+latitude and longitude. `buildium-<company>` reads
+`https://<company>.managebuilding.com/Resident/public/rentals` (no robots.txt),
+names the company from the page's logo, and geocodes each new address once with
+the keyless US Census geocoder. Both run every 6 hours, write `isRental: true`,
+the monthly rent as `price`, `attribution.office`, and the tags `rental`,
+`city:`, `state:`, `zip:`, `status:`, `property-type:`; a vacancy that leaves the
+page is kept and marked off market. The seeded companies are picked so the 20
+largest US metros have rentals; add one by creating a source with its
+`subdomain`. Feeds: `/f/rental-listings`, `/f/homes-for-sale`.
 
 MusicBrainz web-service requests share a process-wide queue with at least 1.1
 seconds between requests. A 429 or 503 retries up to three times with 5, 15 and

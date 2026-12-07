@@ -16,6 +16,7 @@ import {
 import { alpacaCorporateActions, alpacaNews } from './alpaca.js';
 import { firefoxAddons } from './amo.js';
 import { anilistAiring } from './anilist.js';
+import { appfolio } from './appfolio.js';
 import { arxiv } from './arxiv.js';
 import { aviationHazards, aviationMetar } from './aviationweather.js';
 import { awesomeAgents } from './awesomeagents.js';
@@ -27,6 +28,7 @@ import { bl0ggers } from './bl0ggers.js';
 import { blockchainProviders } from './blockchain.js';
 import { blsSeries } from './bls.js';
 import { brisk } from './brisk.js';
+import { buildium } from './buildium.js';
 import { builtindie } from './builtindie.js';
 import { buyvps } from './buyvps.js';
 import { c0upons } from './c0upons.js';
@@ -368,6 +370,8 @@ export const ADAPTERS = [
   usPropertySales,
   hudFairMarketRents,
   ruuster,
+  appfolio,
+  buildium,
   fueleconomyCatalog,
   nhtsaRecalls,
   nhtsaComplaints,
