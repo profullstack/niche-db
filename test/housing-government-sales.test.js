@@ -9,6 +9,21 @@ import {
 import { adapterByName } from '../packages/adapters/src/index.js';
 import { stateCode } from '../packages/adapters/src/rental-listing.js';
 import {
+  BAY_AREA,
+  cityLine,
+  metroSearch,
+  parseSearch,
+  ruuster,
+} from '../packages/adapters/src/ruuster.js';
+
+const MARIN = {
+  label: 'Marin, CA',
+  value: 'a755eff2-a6f2-4981-96ab-5165d85899a5',
+  source: 'county',
+  data: { state: 'CA' },
+};
+
+import {
   parseStates,
   parseTable,
   SEARCHES,
@@ -279,6 +294,106 @@ describe('Buildium seeds', () => {
       expect(per(m), m).toBeGreaterThan(0);
     }
     for (const s of subs) expect(s).toMatch(/^[a-z0-9][a-z0-9-]{0,62}$/);
+  });
+});
+
+describe('Ruuster Bay Area summary walks', () => {
+  test('every Bay Area county is searched for rent and for sale, refreshed every 6 hours', () => {
+    const sources = new Map(ruuster.defaultSources.map((s) => [s.slug, s]));
+    for (const key of BAY_AREA) {
+      const rent = sources.get(`ruuster-${key}-rentals`);
+      expect(rent, key).toBeTruthy();
+      expect(rent.cadenceMinutes).toBeLessThanOrEqual(360);
+      expect(rent.refresh).toBe(true);
+    }
+    const sales = [
+      ...BAY_AREA.filter((k) => !['alameda-county', 'santa-clara-county'].includes(k)).map(
+        (k) => `ruuster-${k}-homes-for-sale`,
+      ),
+      'ruuster-oakland-homes-for-sale',
+      'ruuster-san-jose-homes',
+    ];
+    for (const slug of sales) {
+      const s = sources.get(slug);
+      expect(s, slug).toBeTruthy();
+      expect(s.cadenceMinutes).toBeLessThanOrEqual(360);
+      expect(s.refresh).toBe(true);
+      expect(s.config.details).toBe(false);
+      const label = JSON.parse(parseSearch(s.config.savedSearchUrl).params.get('address')).label;
+      expect(label).toMatch(/, CA$/);
+    }
+    expect(
+      JSON.parse(
+        parseSearch(sources.get('ruuster-san-jose-homes').config.savedSearchUrl).params.get(
+          'address',
+        ),
+      ).label,
+    ).toBe('Santa Clara, CA');
+  });
+
+  test('cards are joined to map coordinates without a request per listing', async () => {
+    expect(cityLine('Mill Valley, CA 94941')).toEqual({
+      city: 'Mill Valley',
+      state: 'CA',
+      postalCode: '94941',
+    });
+    expect(cityLine('nowhere')).toEqual({});
+    const card = (n) => ({
+      id: `u${n}`,
+      mlsRecordId: `M${n}`,
+      firstAddress: `${n} Elm St`,
+      secondAddress: 'Novato, CA 94947',
+      price: 900000 + n,
+      status: 'Active',
+      type: 'Residential',
+      isRental: false,
+      bedrooms: 3,
+      bathrooms: 2,
+      square: 1400,
+      media: [`https://ruuster-public.s3.amazonaws.com/x/${n}.jpeg`],
+    });
+    const asked = [];
+    const http = {
+      request: async () => response('', 404),
+      json: async (url) => {
+        const u = new URL(url);
+        asked.push(`${u.pathname}${u.searchParams.get('view') ? ' map' : ''}`);
+        if (u.pathname === '/api/listings/u2')
+          return { id: 'u2', location: { coordinates: [38.2, -122.6] } };
+        if (u.searchParams.get('view') === 'map') {
+          return {
+            records: [{ id: 'u1', location: { coordinates: [38.1, -122.5] } }],
+            totalCount: 2,
+          };
+        }
+        return { records: [card(1), card(2)], totalCount: 2 };
+      },
+    };
+    const result = await ruuster.pull({
+      config: {
+        ...ruuster.defaults,
+        details: false,
+        savedSearchUrl: metroSearch(MARIN, { rental: false }),
+      },
+      http,
+      deadline: Date.now() + 60_000,
+    });
+    expect(result.complete).toBe(true);
+    // One list page, one map page, and a detail request only for the card the map missed.
+    expect(asked).toEqual(['/api/listings', '/api/listings map', '/api/listings/u2']);
+    const [a, b] = result.items.map(normaliseItem);
+    expect(a.data).toMatchObject({
+      city: 'Novato',
+      state: 'CA',
+      postalCode: '94947',
+      latitude: 38.1,
+      longitude: -122.5,
+      isRental: false,
+      price: 900001,
+      propertyType: null,
+    });
+    expect(a.tags).toEqual(expect.arrayContaining(['for-sale', 'zip:94947', 'city:novato']));
+    expect(b.data.latitude).toBe(38.2);
   });
 });
 

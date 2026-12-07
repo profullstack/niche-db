@@ -163,6 +163,16 @@ as positional arguments. Ruuster's terms restrict automated access without
 written consent, and its IDX notice limits reuse; deploying this adapter does
 not grant redistribution rights: https://realestateexperts.ruuster.com/terms-of-service.
 
+The SF Bay Area is kept whole: all nine counties plus Santa Cruz have a rental
+and a for-sale source, refreshed every 6 hours (`refresh: true`, so the seed's
+config and cadence reach stored rows on boot). Alameda and Santa Clara for-sale
+reuse the older `ruuster-oakland-homes-for-sale` and `ruuster-san-jose-homes`
+rows, now county-wide. For-sale searches of thousands run with
+`details: false`: the list page's cards (price, beds, baths, square feet,
+photos) are joined to the map view's coordinates (`view=map` returns 200 rows,
+and its page N starts at list page N's first row), with a detail request only
+for a card the map missed. Those rows carry no description or MLS attribution.
+
 ## Property managers' vacancy pages (rentals)
 
 `appfolio-<company>` reads `https://<company>.appfolio.com/listings`, the page a
