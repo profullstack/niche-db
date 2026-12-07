@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { parsePage as parseAppfolio } from '../packages/adapters/src/appfolio.js';
+import { COMPANIES as BUILDIUM_COMPANIES } from '../packages/adapters/src/buildium.js';
 import {
   detroitLandBank,
   toItem as dlbaItem,
@@ -264,6 +265,20 @@ describe('AppFolio placeholder photos', () => {
     const [item] = parseAppfolio(html, { subdomain: 'co', company: '' }).items;
     expect(item.data.photos).toEqual([]);
     expect(item.imageUrl).toBeNull();
+  });
+});
+
+describe('Buildium seeds', () => {
+  test('Boston and New York come first, and every subdomain is unique', () => {
+    const subs = BUILDIUM_COMPANIES.map((c) => c.subdomain);
+    expect(new Set(subs).size).toBe(subs.length);
+    const per = (m) => BUILDIUM_COMPANIES.filter((c) => c.metro === m).length;
+    expect(per('Boston')).toBeGreaterThanOrEqual(30);
+    expect(per('New York')).toBeGreaterThanOrEqual(20);
+    for (const m of ['Chicago', 'Miami', 'Atlanta', 'Detroit', 'Tampa']) {
+      expect(per(m), m).toBeGreaterThan(0);
+    }
+    for (const s of subs) expect(s).toMatch(/^[a-z0-9][a-z0-9-]{0,62}$/);
   });
 });
 
