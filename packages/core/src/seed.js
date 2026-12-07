@@ -467,9 +467,33 @@ export const COLLECTIONS = [
     description:
       'Public transit in big cities: every line and station of the New York subway, the MBTA, BART, the Chicago L and London’s Underground, DLR, Overground and Elizabeth line, each station with the lines that serve it and, per line and direction, its first and last train, trips and busiest hour on weekdays and weekends. Live service alerts, written again when they clear. At /transit each city has a live map of its trains and buses (also Toronto TTC and Philadelphia SEPTA) and every station its next arrivals. Keyless agency feeds.',
   },
+  {
+    slug: 'places',
+    name: 'Places',
+    description:
+      'Everyday places within walking distance of anywhere in the US: groceries, restaurants, cafes, bars, parks, schools, pharmacies, health care, banks, libraries, shops, gyms and cinemas, one row per OpenStreetMap node or area with its name, category, coordinates and address. Rebuilt weekly from the Geofabrik state extracts. Ask /api/v1/places/summary?lat=&long=&radius= for counts and the nearest of each kind around a point. © OpenStreetMap contributors, ODbL.',
+  },
 ];
 
 export const DEFAULT_FEEDS = [
+  {
+    collection: 'places',
+    slug: 'places-groceries',
+    name: 'Groceries and food shops (OpenStreetMap)',
+    query: { tags: ['category:grocery'] },
+  },
+  {
+    collection: 'places',
+    slug: 'places-parks',
+    name: 'Parks and playgrounds (OpenStreetMap)',
+    query: { tags: ['category:park'] },
+  },
+  {
+    collection: 'transit',
+    slug: 'transit-stops',
+    name: 'Bus, tram, light rail and ferry stops',
+    query: { kinds: ['transit-stop'] },
+  },
   {
     collection: 'transit',
     slug: 'transit-alerts',

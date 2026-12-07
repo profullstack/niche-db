@@ -150,6 +150,7 @@ import { opensite } from './opensite.js';
 import { openthreat } from './openthreat.js';
 import { openvuln } from './openvuln.js';
 import { openwebring } from './openwebring.js';
+import { osmPlaces } from './osm-places.js';
 import { osv } from './osv.js';
 import { outreachgraph } from './outreachgraph.js';
 import { ovhVps } from './ovh.js';
@@ -202,6 +203,7 @@ import { thetvdbCatalog } from './thetvdb-catalog.js';
 import { tmdbReleases } from './tmdb.js';
 import { amtraker, fintrafficRail, trainlineStations } from './trains.js';
 import { gtfsTransit, tflNetwork, transitAlerts } from './transit.js';
+import { gtfsStops } from './transit-stops.js';
 import { tsbb } from './tsbb.js';
 import { tvmazeSchedule } from './tvmaze.js';
 import { tvmazeCatalog } from './tvmaze-catalog.js';
@@ -537,6 +539,10 @@ export const ADAPTERS = [
   gtfsTransit,
   transitAlerts,
   tflNetwork,
+  // Bus, tram, light rail and ferry stops with the routes serving them (GTFS).
+  gtfsStops,
+  // Everyday places from the weekly OpenStreetMap extract (scripts/osm-places).
+  osmPlaces,
 ];
 
 /**

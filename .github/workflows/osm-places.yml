@@ -1,0 +1,85 @@
+# The weekly OpenStreetMap places extract for the `places` collection.
+#
+# Geofabrik's state PBFs are gigabytes and the box nichedb runs on has no disk
+# to spare, so the cut is made here: scripts/osm-places/build.js downloads each
+# state, keeps the thirteen everyday-place categories with osmium, and writes
+# one gzipped NDJSON file per state plus a delta against last week. They are
+# uploaded as assets of the `places-data` release (release assets are free
+# storage; Actions artifacts are not), and the `osm-places` adapter on
+# nichedb.dev loads them from there.
+#
+# A pull request that touches the builder runs it for the District of Columbia
+# only (a 20 MB extract) and uploads nothing.
+name: OSM places extract
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      states:
+        description: USPS codes, comma separated, or all
+        required: false
+        default: all
+  pull_request:
+    paths:
+      - scripts/osm-places/**
+      - packages/core/src/places.js
+      - .github/workflows/osm-places.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: osm-places-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install osmium
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && osmium --version | head -1
+
+      - name: Smoke build (DC, no upload)
+        if: github.event_name == 'pull_request'
+        run: |
+          node scripts/osm-places/build.js --out dist --states dc
+          cat dist/manifest.json | head -40
+          zcat dist/places-dc-*.ndjson.gz | head -3
+          test "$(zcat dist/places-dc-*[0-9].ndjson.gz | wc -l)" -gt 1000
+
+      - name: Build
+        if: github.event_name != 'pull_request'
+        env:
+          STATES: ${{ inputs.states || 'all' }}
+        run: node scripts/osm-places/build.js --out dist --states "$STATES"
+
+      - name: Upload to the places-data release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=places-data
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --prerelease --latest=false --title "OSM places extract" \
+              --notes "Weekly OpenStreetMap places per US state for nichedb.dev's places collection. © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Built by .github/workflows/osm-places.yml."
+          fi
+          # Data files first, the manifest last: a reader never sees a manifest naming a file not yet there.
+          find dist -maxdepth 1 -name 'places-*.ndjson.gz' -print0 | xargs -0 -r -n 20 gh release upload "$tag" --clobber
+          gh release upload "$tag" dist/manifest.json --clobber
+          # Keep what the new manifest names, plus anything from the last 15 days (a run mid-read).
+          keep=$(node -e "const m=require('./dist/manifest.json');for(const e of Object.values(m.states)){for(const f of [e.full,e.delta])if(f)console.log(f)}")
+          cutoff=$(date -u -d '15 days ago' +%Y%m%d)
+          gh release view "$tag" --json assets -q '.assets[].name' | while read -r name; do
+            case "$name" in places-*.ndjson.gz) ;; *) continue ;; esac
+            if printf '%s\n' "$keep" | grep -qxF "$name"; then continue; fi
+            v=$(printf '%s' "$name" | sed -E 's/^places-[a-z]+-([0-9]{8}).*/\1/')
+            if [ "$v" -lt "$cutoff" ]; then gh release delete-asset "$tag" "$name" -y; fi
+          done

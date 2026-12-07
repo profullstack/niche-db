@@ -27,6 +27,7 @@ import { registerMcp } from './routes/mcp.js';
 import { registerOpenSaaS } from './routes/opensaas.js';
 import { registerPages } from './routes/pages.js';
 import { registerPhone } from './routes/phone.js';
+import { registerPlaces } from './routes/places.js';
 import { registerPopulation } from './routes/population.js';
 import { registerPremium } from './routes/premium.js';
 import { registerProducts } from './routes/products.js';
@@ -182,6 +183,8 @@ registerReputation(app);
 registerBlacklists(app);
 /** Phone numbers: /phone, one number at /phone/<digits>, /api/v1/phone/<number> (lib/phone.js). */
 registerPhone(app);
+/** Places: /api/v1/places/summary, everyday places and transit around a point, one read per home page. */
+registerPlaces(app);
 /** The product graph: /products, one product across every store, and /api/v1/products (core/products.js). */
 registerProducts(app);
 /** Vulnerabilities: /vulns, the /c/vulns/<id> deep dive (OpenVuln, JSON too), /api/v1/vulns and /.well-known/openvuln.json. */

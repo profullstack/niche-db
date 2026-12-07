@@ -14,6 +14,7 @@ import {
 } from '@nichedb/core/tlds';
 import { CATEGORIES as TRAFFIC_CATEGORIES } from '@nichedb/core/traffic';
 import { CITIES as TRANSIT_CITIES } from '@nichedb/core/transit';
+import { placesSummary } from '@nichedb/db/places';
 import * as pop from '@nichedb/db/population';
 import * as profiles from '@nichedb/db/profiles';
 import * as q from '@nichedb/db/queries';
@@ -27,6 +28,7 @@ import { lookupCallerId } from '../caller-id.js';
 import * as credits from '../credits.js';
 import { liveReputationDeps } from '../dnsbl.js';
 import { parseNumber, phoneReport } from '../phone.js';
+import { parseSummaryQuery } from '../places.js';
 import { areaOut } from '../population.js';
 import { searchProducts } from '../products.js';
 import {
@@ -342,6 +344,44 @@ export const TOOLS = [
       const item = await q.getItem(Number(id));
       if (!item) throw toolError(`No item ${id}`);
       return itemOut(item, site());
+    },
+  },
+  {
+    name: 'places_nearby',
+    title: 'Places and Transit Nearby',
+    annotations: READ,
+    description:
+      'What is within walking distance of a point in the US: per category of everyday place (grocery, restaurant, cafe, bar, park, school, pharmacy, health, bank, library, shopping, fitness, entertainment) the count inside the radius and the nearest one, from OpenStreetMap (© OpenStreetMap contributors, ODbL), plus the nearest transit stops and rail stations with their routes and modes.',
+    inputSchema: {
+      type: 'object',
+      required: ['lat', 'long'],
+      properties: {
+        lat: { type: 'number', minimum: -90, maximum: 90, description: 'Latitude, e.g. 37.710221' },
+        long: {
+          type: 'number',
+          minimum: -180,
+          maximum: 180,
+          description: 'Longitude, e.g. -122.450602',
+        },
+        radius: { type: 'number', description: 'Radius, default 0.8 km (0.5 mi), at most 5 km' },
+        unit: { type: 'string', enum: ['km', 'mi'], description: 'Unit of radius, default km' },
+        transit: int('How many nearest transit stops and stations, default 10, max 50'),
+      },
+    },
+    run: async (args) => {
+      let parsed;
+      try {
+        parsed = parseSummaryQuery({
+          lat: args.lat,
+          long: args.long,
+          radius: args.radius,
+          unit: args.unit,
+          transit: args.transit,
+        });
+      } catch (err) {
+        throw toolError(err.message);
+      }
+      return { query: parsed, ...(await placesSummary(parsed)) };
     },
   },
   {

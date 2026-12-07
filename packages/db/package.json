@@ -1,6 +1,6 @@
 {
   "name": "@nichedb/db",
-  "version": "0.77.0",
+  "version": "0.78.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -26,7 +26,8 @@
     "./blacklists": "./src/blacklists.js",
     "./lyrics": "./src/lyrics.js",
     "./vulns": "./src/vulns.js",
-    "./products": "./src/products.js"
+    "./products": "./src/products.js",
+    "./places": "./src/places.js"
   },
   "dependencies": {
     "@nichedb/config": "workspace:*",
