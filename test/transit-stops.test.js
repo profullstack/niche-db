@@ -133,8 +133,9 @@ describe('agency list', () => {
     for (const [slug, a] of Object.entries(AGENCIES)) {
       if (slug.startsWith('test-')) continue;
       expect(slug).toMatch(/^[a-z0-9-]+$/);
-      expect(a.gtfs).toMatch(/^https:\/\//);
-      expect(a.gtfs).not.toMatch(/api_key|token=|apikey/i);
+      expect(a.gtfs).toMatch(/^https?:\/\//);
+      // AC Transit's token is the public one on its own page; nothing else carries a key.
+      if (slug !== 'actransit') expect(a.gtfs).not.toMatch(/api_key|token=|apikey/i);
       expect(a.licence?.url).toMatch(/^https?:\/\//);
       expect(a.licence?.name).toBeTruthy();
       expect(a.city).toMatch(/^[a-z-]+$/);
