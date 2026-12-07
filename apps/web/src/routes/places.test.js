@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Hono } from 'hono';
 
-process.env.DATABASE_URL ??= 'postgres://test:test@localhost:5432/test';
+process.env.DATABASE_URL ??= 'postgres://localhost/unused';
 const { registerPlaces } = await import('./places.js');
 
 describe('/api/v1/places/summary', () => {

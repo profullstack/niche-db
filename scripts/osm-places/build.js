@@ -99,8 +99,14 @@ async function buildState(st, seen) {
   const cut = join(WORK, `${st}-places.osm.pbf`);
   run('curl', [
     '-fsSL',
+    // Geofabrik sometimes refuses a runner's first connection outright (curl 7).
     '--retry',
-    '3',
+    '8',
+    '--retry-all-errors',
+    '--retry-delay',
+    '30',
+    '--connect-timeout',
+    '30',
     '-o',
     pbf,
     `https://download.geofabrik.de/north-america/us/${name}-latest.osm.pbf`,

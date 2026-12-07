@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { AGENCIES } from '../packages/core/src/transit-agencies.js';
 
-process.env.DATABASE_URL ??= 'postgres://test:test@localhost:5432/test';
+process.env.DATABASE_URL ??= 'postgres://localhost/unused';
 const { csvRows } = await import('../packages/adapters/src/transit.js');
 const { gtfsStops, routeMode, sortRoutes, stopsFromFeed } = await import(
   '../packages/adapters/src/transit-stops.js'

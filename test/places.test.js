@@ -15,7 +15,7 @@ import {
 } from '../packages/core/src/places.js';
 import { migratedPglite, pgliteSql } from './helpers/pglite.js';
 
-process.env.DATABASE_URL ??= 'postgres://test:test@localhost:5432/test';
+process.env.DATABASE_URL ??= 'postgres://localhost/unused';
 // Dumps go under the worktree, not the OS temp dir.
 const dataDir = join(process.cwd(), '.tmp-places-test');
 process.env.INGEST_DATA_DIR ??= dataDir;

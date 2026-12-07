@@ -56,7 +56,9 @@ jobs:
 
       - name: Build
         if: github.event_name != 'pull_request'
-        run: node scripts/osm-places/build.js --out dist --states "${{ inputs.states || 'all' }}"
+        env:
+          STATES: ${{ inputs.states || 'all' }}
+        run: node scripts/osm-places/build.js --out dist --states "$STATES"
 
       - name: Upload to the places-data release
         if: github.event_name != 'pull_request'
