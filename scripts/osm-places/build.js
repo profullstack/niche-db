@@ -131,6 +131,7 @@ async function buildState(st, seen) {
     ],
     { stdio: ['ignore', 'pipe', 'inherit'] },
   );
+  const closed = new Promise((r) => child.on('close', r));
   const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
   for await (const raw of rl) {
     const text = raw.replace(/^\x1e/, '').trim();
@@ -149,7 +150,7 @@ async function buildState(st, seen) {
     counts[rec.category] = (counts[rec.category] ?? 0) + 1;
     if (!gz.write(`${line}\n`)) await new Promise((r) => gz.once('drain', r));
   }
-  const code = await new Promise((r) => child.on('close', r));
+  const code = await closed;
   if (code !== 0) throw new Error(`osmium export exited ${code}`);
   await new Promise((r) => {
     sink.on('finish', r);

@@ -146,6 +146,12 @@ export function placeRecord(feature, state) {
   const id = String(feature.id ?? tags['@id'] ?? '');
   const m = /^([nwra])(\d+)$/.exec(id);
   if (!m) return null;
+  // osmium numbers an area 2 x way id, or 2 x relation id + 1 (type_id gives "a<n>").
+  if (m[1] === 'a') {
+    const n = BigInt(m[2]);
+    m[1] = n % 2n === 0n ? 'w' : 'r';
+    m[2] = String(n % 2n === 0n ? n / 2n : (n - 1n) / 2n);
+  }
   const at = geometryCentre(feature.geometry);
   if (!at) return null;
   const street = [clean(tags['addr:housenumber']), clean(tags['addr:street'])]

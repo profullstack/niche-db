@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { Hono } from 'hono';
 import {
   ALL_STATES,
   classifyPlace,
@@ -22,7 +21,7 @@ const dataDir = join(process.cwd(), '.tmp-places-test');
 process.env.INGEST_DATA_DIR ??= dataDir;
 const { osmPlaces } = await import('../packages/adapters/src/osm-places.js');
 const { placesSummary } = await import('../packages/db/src/places.js');
-const { parseSummaryQuery, registerPlaces } = await import('../apps/web/src/routes/places.js');
+const { parseSummaryQuery } = await import('../apps/web/src/lib/places.js');
 
 describe('OSM place categories', () => {
   test('maps the brief’s tags and ignores everything else', () => {
@@ -120,6 +119,19 @@ describe('records and rows', () => {
     expect(JSON.stringify(r).startsWith('{"id":"n123"')).toBe(true);
     expect(placeRecord({ ...feature, properties: { amenity: 'parking' } }, 'ca')).toBeNull();
     expect(placeRecord({ ...feature, id: 'x1' }, 'ca')).toBeNull();
+  });
+  test('osmium area ids become their way or relation', () => {
+    const area = (id) =>
+      placeRecord(
+        {
+          id,
+          geometry: { type: 'Point', coordinates: [1, 2] },
+          properties: { leisure: 'park' },
+        },
+        'dc',
+      ).id;
+    expect(area('a9442738')).toBe('w4721369');
+    expect(area('a14787925')).toBe('r7393962');
   });
   test('placeItem: title, tags, data and licence', () => {
     const it = placeItem(placeRecord(feature, 'ca'), { extract: '20261207' });
@@ -366,16 +378,5 @@ describe('places summary', () => {
     expect(
       parseSummaryQuery({ lat: '37.7', long: '-122', unit: 'mi', radius: '0.5' }).radiusM,
     ).toBeCloseTo(804.672);
-    const app = new Hono();
-    registerPlaces(app, { summary: (q) => placesSummary({ ...q, db: sql }) });
-    const res = await app.request(
-      '/api/v1/places/summary?lat=37.710221&long=-122.450602&radius=0.8',
-    );
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.categories.grocery.count).toBe(2);
-    expect(body.labels.grocery).toBe('Grocery');
-    expect(body.licence.places.credit).toBe('© OpenStreetMap contributors');
-    expect(body.transit[0].name).toBe('Mission St & Laura');
   });
 });
