@@ -92,6 +92,7 @@ import {
 import { gutenbergCatalog } from './gutenberg-catalog.js';
 import { hetznerPlans } from './hetzner.js';
 import { hetznerDedicated } from './hetzner-dedicated.js';
+import { hudFairMarketRents } from './hud-fmr.js';
 import { huggingface } from './huggingface.js';
 import { igdb } from './igdb.js';
 import { igdbCatalog } from './igdb-catalog.js';
@@ -204,6 +205,7 @@ import { tvmazeCatalog } from './tvmaze-catalog.js';
 import { ucdpCandidate, ucdpGed } from './ucdp.js';
 import { ukPoliceCrime } from './ukpolice.js';
 import { upcloudPlans } from './upcloud.js';
+import { usPropertySales } from './us-property-sales.js';
 import { usaspendingAwards } from './usaspending.js';
 import { usgs } from './usgs.js';
 import { vscodeExtensions } from './vscode.js';
@@ -362,6 +364,9 @@ export const ADAPTERS = [
   landRegistrySales,
   freddieMacRates,
   buildingPermits,
+  // Housing: US recorded sales (residential and commercial) and HUD rents.
+  usPropertySales,
+  hudFairMarketRents,
   ruuster,
   fueleconomyCatalog,
   nhtsaRecalls,

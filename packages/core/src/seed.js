@@ -147,7 +147,7 @@ export const COLLECTIONS = [
     slug: 'housing',
     name: 'Housing',
     description:
-      'What homes cost and what is being built: every property sold in England and Wales with its address and price, harmonised house price indices across Europe, the weekly US mortgage rate, the building permits US cities issue months before ground is broken, and the US market by region and month since 2012 \u2014 median prices, sales, inventory and days on market \u2014 from the open bucket Redfin publishes. All of it aggregate; the things actually on offer are in Listings.',
+      'What homes and commercial property cost, what they rent for and what is being built: every property sold in England and Wales with its address and price; US property sales from the public record in Connecticut, Allegheny County (Pittsburgh) and New York City, residential, commercial and industrial alike, each tagged with its use, state, city and ZIP and placed on the map where the record has coordinates; HUD Fair Market Rents for every US metropolitan area and county; harmonised house price indices across Europe, the weekly US mortgage rate, the building permits US cities issue months before ground is broken, and the US market by region and month since 2012. Recorded sales and statistics, not listings: the things actually on offer are in Listings.',
   },
   {
     slug: 'jobs',
@@ -2007,8 +2007,32 @@ export const DEFAULT_FEEDS = [
     slug: 'property-sales',
     name: 'Property sales',
     description:
-      'Every home sold in England and Wales, with the address and the price actually paid.',
+      'Recorded property sales with the address and the price actually paid: England and Wales, and the US jurisdictions that publish theirs.',
     query: { kinds: ['property-sale'] },
+  },
+  {
+    collection: 'housing',
+    slug: 'us-property-sales',
+    name: 'US property sales',
+    description:
+      'Recorded sales from US public records: Connecticut, Allegheny County (Pittsburgh) and New York City, with the address and the price paid.',
+    query: { kinds: ['property-sale'], tags: ['us'] },
+  },
+  {
+    collection: 'housing',
+    slug: 'commercial-property-sales',
+    name: 'Commercial property sales',
+    description:
+      'Recorded sales of commercial, industrial and mixed-use property: offices, shops, hotels, warehouses and factories.',
+    query: { kinds: ['property-sale'], tags: ['use:commercial', 'use:industrial', 'use:mixed'] },
+  },
+  {
+    collection: 'housing',
+    slug: 'rents',
+    name: 'Rents',
+    description:
+      'What a home rents for, by area and bedroom count: HUD Fair Market Rents for every US metropolitan area and county.',
+    query: { kinds: ['housing-statistic'], tags: ['rent'] },
   },
   {
     collection: 'housing',
