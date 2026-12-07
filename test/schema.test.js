@@ -879,10 +879,38 @@ describe('the VIN history tables', () => {
     expect(all.map((r) => r.score)).toEqual([92, 71]);
   });
 
-  test('dropping a decoded VIN takes its bought report with it', async () => {
+  test('a valuation is kept per car, market and mileage, and replaced within one', async () => {
+    const put = (zip, band, price) =>
+      db.query(
+        `insert into auto_vin_valuations (vin, zip, miles_band, provider, report)
+         values ('1HGCM82633A004352', $1, $2, 'test', $3)
+         on conflict (vin, zip, miles_band) do update set report = excluded.report, fetched_at = now()`,
+        [zip, band, JSON.stringify({ retail: { amount: price } })],
+      );
+    await put('94103', 42000, 20000);
+    await put('94103', 42000, 21000);
+    // Another market, another mileage and no mileage at all are other questions.
+    await put('78701', 42000, 22000);
+    await put('94103', 60000, 18000);
+    await put('94103', -1, 19500);
+    const all = await rows(
+      `select zip, miles_band, (report->'retail'->>'amount')::int as price
+         from auto_vin_valuations order by zip, miles_band`,
+    );
+    expect(all).toEqual([
+      { zip: '78701', miles_band: 42000, price: 22000 },
+      { zip: '94103', miles_band: -1, price: 19500 },
+      { zip: '94103', miles_band: 42000, price: 21000 },
+      { zip: '94103', miles_band: 60000, price: 18000 },
+    ]);
+  });
+
+  test('dropping a decoded VIN takes its bought report and its valuations with it', async () => {
     await db.query(`delete from auto_vin_lookups where vin = '1HGCM82633A004352'`);
     const left = await one(`select count(*)::int as n from auto_vin_history`);
     expect(left.n).toBe(0);
+    const priced = await one(`select count(*)::int as n from auto_vin_valuations`);
+    expect(priced.n).toBe(0);
   });
 });
 

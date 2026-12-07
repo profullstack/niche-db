@@ -495,6 +495,37 @@ export const config = {
     historyProvider: opt('AUTOMOTIVE_HISTORY_PROVIDER', 'the configured NMVTIS provider'),
     /** Days a bought report is reused before it is bought again. */
     historyTtlDays: num('AUTOMOTIVE_HISTORY_TTL_DAYS', 30),
+    /**
+     * The valuation provider, if this deployment has one.
+     *
+     * What a used car is worth is not published by anybody for nothing. Kelley
+     * Blue Book, Edmunds, Black Book and J.D. Power license their figures, and
+     * the listing sites that could be averaged forbid being read by a machine.
+     * So this is a URL template like the history one, with `{vin}`, `{miles}`
+     * and `{zip}` in it. A provider that prices trade-in separately gets asked
+     * twice when the template also holds `{type}` (`retail`, then `tradein`).
+     *
+     *   MarketCheck Price (dealer retail, by ZIP):
+     *   AUTOMOTIVE_VALUATION_URL="https://api.marketcheck.com/v2/predict/car/us/marketcheck_price?api_key=K&vin={vin}&miles={miles}&zip={zip}&dealer_type=franchise"
+     *
+     *   VinAudit Market Values (retail and trade-in, national):
+     *   AUTOMOTIVE_VALUATION_URL="https://marketvalue.vinaudit.com/v2/marketvalue?key=K&format=json&vin={vin}&mileage={miles}&type={type}"
+     *
+     * Empty by default, and empty means the value section says no price was
+     * looked up and where to get one. It never means a number we made up.
+     */
+    valuationUrl: opt('AUTOMOTIVE_VALUATION_URL'),
+    valuationHeaders: opt('AUTOMOTIVE_VALUATION_HEADERS'),
+    valuationProvider: opt('AUTOMOTIVE_VALUATION_PROVIDER', 'the configured valuation provider'),
+    /** Days a fetched valuation is reused. Prices move weekly, not hourly. */
+    valuationTtlDays: num('AUTOMOTIVE_VALUATION_TTL_DAYS', 7),
+    /**
+     * What private-party and trade-in are as a share of dealer retail, when
+     * the provider prices only the dealer's lot. These are our arithmetic and
+     * every payload that uses them says so and prints the number.
+     */
+    privatePartyRatio: num('AUTOMOTIVE_VALUE_PRIVATE_RATIO', 0.91),
+    tradeInRatio: num('AUTOMOTIVE_VALUE_TRADEIN_RATIO', 0.82),
   },
 
   /** CrawlProof ads on the free tier: the publisher slot pages and feeds fill from. */

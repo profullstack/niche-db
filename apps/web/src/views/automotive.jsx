@@ -167,6 +167,112 @@ const TimelineRow = ({ e }) => (
  * Ordered the way the question is actually asked. Is there anything wrong with
  * this car, why do you say that, when did it happen, and what do you not know.
  */
+const usd = (n) => `$${Number(n).toLocaleString('en-US')}`;
+
+const Figure = ({ label, f }) => (
+  <li class="value-figure">
+    <p class="value-label">{label}</p>
+    <p class="value-amount">{usd(f.amount)}</p>
+    <p class="value-range">
+      {usd(f.low)} to {usd(f.high)}
+    </p>
+    <p class="small muted">{f.means}</p>
+    <p class="small muted">
+      {f.basis === 'provider' ? 'priced by the provider' : 'worked out from dealer retail'}
+    </p>
+  </li>
+);
+
+const Elsewhere = ({ places }) => (
+  <ul class="small">
+    {places.map((p) => (
+      <li key={p.name}>
+        <strong>
+          <a href={p.url} rel="noopener nofollow">
+            {p.name}
+          </a>
+        </strong>{' '}
+        <span class="muted">({p.cost})</span> {p.covers}
+      </li>
+    ))}
+  </ul>
+);
+
+/**
+ * Three prices for one car, and which of them were measured.
+ *
+ * Trade-in first, because the person most likely to be holding a VIN and an
+ * odometer reading is the one about to sell. Every figure says whether the
+ * provider priced it or we derived it, and the way to get a real offer sits
+ * directly underneath, because an offer in writing beats any estimate.
+ */
+export const ValueReport = ({ value, vin, miles }) => {
+  if (!value) return null;
+  if (!value.available) {
+    // No ZIP yet is an invitation, not a failure, so it gets a field of its
+    // own rather than an alert about something having gone wrong.
+    return (
+      <section class="report">
+        <h3>What it is worth</h3>
+        {value.reason === 'zip-needed' ? (
+          <form class="row" method="get" action="/vin">
+            <input type="hidden" name="vin" value={vin ?? ''} />
+            {miles ? <input type="hidden" name="miles" value={miles} /> : null}
+            <div class="field">
+              <label class="label" for="value-zip">
+                ZIP code
+              </label>
+              <input
+                id="value-zip"
+                name="zip"
+                type="text"
+                placeholder="94103"
+                maxlength="10"
+                inputmode="numeric"
+                autocomplete="postal-code"
+              />
+            </div>
+            <button class="cta" type="submit">
+              Price it
+            </button>
+          </form>
+        ) : null}
+        <p class="small">{value.explanation}</p>
+        <Elsewhere places={value.elsewhere} />
+      </section>
+    );
+  }
+  return (
+    <section class="report">
+      <h3>What it is worth</h3>
+      <p class="stats">
+        {value.miles.toLocaleString('en-US')} miles
+        {value.milesAssumed ? <span class="muted"> (assumed)</span> : null} ·{' '}
+        {value.regional ? (value.region ?? `ZIP ${value.zip}`) : 'priced nationally'}
+        {value.msrp ? <span class="muted"> · {usd(value.msrp)} new</span> : null}
+      </p>
+      <ul class="values">
+        <Figure label="Trade-in" f={value.tradeIn} />
+        <Figure label="Private party" f={value.privateParty} />
+        <Figure label="Dealer retail" f={value.dealerRetail} />
+      </ul>
+      <div class="report-block">
+        <h4>How these were reached</h4>
+        <ul class="small">
+          {value.method.map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+        <p class="small muted">{value.disclaimer}</p>
+      </div>
+      <div class="report-block">
+        <h4>Get a real number</h4>
+        <Elsewhere places={value.elsewhere} />
+      </div>
+    </section>
+  );
+};
+
 const HistoryReport = ({ profile }) => {
   const score = profile.score;
   if (!score) return null;
@@ -248,7 +354,7 @@ const HistoryReport = ({ profile }) => {
   );
 };
 
-const Profile = ({ profile }) => {
+const Profile = ({ profile, miles }) => {
   const v = profile.vehicle;
   const h = profile.headline;
   return (
@@ -278,6 +384,8 @@ const Profile = ({ profile }) => {
           ) : null}
         </p>
       </section>
+
+      <ValueReport value={profile.value} vin={v.vin} miles={miles} />
 
       <HistoryReport profile={profile} />
 
@@ -477,12 +585,12 @@ const Profile = ({ profile }) => {
   );
 };
 
-export const AutomotivePage = ({ user, vin, miles, profile, error, stats, vins }) => (
+export const AutomotivePage = ({ user, vin, miles, zip, profile, error, stats, vins }) => (
   <Layout
     user={user}
     canonical="/vin"
     title="Automotive"
-    description="Decode a VIN and get everything known about that car: recalls, owner complaints, crash-test ratings, mpg, service intervals, parts and mechanics near you."
+    description="Decode a VIN and get everything known about that car: recalls, owner complaints, crash-test ratings, what it is worth as a trade-in or a private sale, mpg, service intervals, parts and mechanics near you."
   >
     <section class="hero">
       <h1>Every car, and what is wrong with it</h1>
@@ -536,19 +644,34 @@ export const AutomotivePage = ({ user, vin, miles, profile, error, stats, vins }
             inputmode="numeric"
           />
         </div>
+        <div class="field">
+          <label class="label" for="zip">
+            ZIP code
+          </label>
+          <input
+            id="zip"
+            name="zip"
+            type="text"
+            value={zip ?? ''}
+            placeholder="94103"
+            maxlength="10"
+            inputmode="numeric"
+            autocomplete="postal-code"
+          />
+        </div>
         <button class="cta" type="submit">
           Look it up
         </button>
       </form>
       <p class="help" id="vin-help">
         Seventeen characters, from the corner of the windscreen or the driver's door jamb. A VIN
-        never contains I, O or Q. Miles is optional and only used to work out what the car is due
-        for.
+        never contains I, O or Q. Miles and ZIP code are optional: miles works out what the car is
+        due for, and the two together price it as a trade-in, a private sale and on a dealer's lot.
       </p>
       <Notice error={error} />
     </section>
 
-    {profile ? <Profile profile={profile} /> : null}
+    {profile ? <Profile profile={profile} miles={miles} /> : null}
 
     <section>
       <h2>Follow it instead</h2>
@@ -563,7 +686,8 @@ export const AutomotivePage = ({ user, vin, miles, profile, error, stats, vins }
       </p>
       <h3>For agents</h3>
       <p class="small">
-        <code>GET /api/v1/automotive/vin/{'{vin}'}</code> ·{' '}
+        <code>GET /api/v1/automotive/vin/{'{vin}'}?miles=&amp;zip=</code> ·{' '}
+        <code>GET /api/v1/automotive/value/{'{vin}'}?miles=&amp;zip=</code> ·{' '}
         <code>
           GET /api/v1/automotive/vehicle/{'{year}'}/{'{make}'}/{'{model}'}
         </code>{' '}

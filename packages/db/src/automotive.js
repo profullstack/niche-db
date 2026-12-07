@@ -158,6 +158,36 @@ export async function putVinHistory({ vin, provider, report, costCents = null })
 }
 
 /**
+ * A valuation, kept per car, market and mileage.
+ *
+ * The provider meters its calls, so the same question asked twice in a week
+ * is answered from here. `zip` is '' and `milesBand` is -1 when the caller
+ * gave neither, and those are keys of their own rather than wildcards: a
+ * price for an unknown mileage is not a price for every mileage.
+ */
+export async function getVinValuation({ vin, zip = '', milesBand = -1 }, maxAgeSeconds) {
+  const [row] = await sql`
+    select * from auto_vin_valuations
+     where vin = ${vin} and zip = ${zip} and miles_band = ${milesBand}
+       and fetched_at > now() - make_interval(secs => ${maxAgeSeconds})
+  `;
+  return row ?? null;
+}
+
+export async function putVinValuation({ vin, zip = '', milesBand = -1, provider, report }) {
+  const [row] = await sql`
+    insert into auto_vin_valuations (vin, zip, miles_band, provider, report)
+    values (${vin}, ${zip}, ${milesBand}, ${provider}, ${JSON.stringify(report ?? {})}::text::jsonb)
+    on conflict (vin, zip, miles_band) do update set
+      provider   = excluded.provider,
+      report     = excluded.report,
+      fetched_at = now()
+    returning *
+  `;
+  return row ?? null;
+}
+
+/**
  * The score we published for a VIN, on the day we published it.
  *
  * Written every time a rating is computed rather than upserted, because the
