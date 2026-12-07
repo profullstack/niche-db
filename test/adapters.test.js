@@ -120,6 +120,7 @@ describe('registry', () => {
         'ships',
         'trains',
         'transit',
+        'places',
         'prices',
         'injuries',
         'conflict',

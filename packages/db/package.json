@@ -26,7 +26,8 @@
     "./blacklists": "./src/blacklists.js",
     "./lyrics": "./src/lyrics.js",
     "./vulns": "./src/vulns.js",
-    "./products": "./src/products.js"
+    "./products": "./src/products.js",
+    "./places": "./src/places.js"
   },
   "dependencies": {
     "@nichedb/config": "workspace:*",

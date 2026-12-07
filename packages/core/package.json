@@ -16,6 +16,8 @@
     "./geo": "./src/geo.js",
     "./population": "./src/population.js",
     "./transit": "./src/transit.js",
+    "./places": "./src/places.js",
+    "./transit-agencies": "./src/transit-agencies.js",
     "./tlds": "./src/tlds/index.js",
     "./traffic": "./src/traffic/index.js",
     "./traffic/review": "./src/traffic/review.js",
