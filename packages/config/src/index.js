@@ -392,6 +392,18 @@ export const config = {
    * Bad traffic (/traffic): addresses our servers banned, published once a
    * reviewer approved them. See packages/core/src/traffic.
    */
+  /**
+   * /trending: each finished UTC day rolled up into trend_days, trend_terms and
+   * trend_collections (packages/db/src/trends.js). Idempotent; the first run
+   * fills the missing days, a fortnight back.
+   */
+  trends: {
+    enabled: bool('TRENDS', true),
+    /** Shortly after midnight UTC, once the day is finished. */
+    cron: opt('TRENDS_CRON', '25 0 * * *'),
+    /** Days back the rollup fills when they are missing. */
+    backfillDays: num('TRENDS_BACKFILL_DAYS', 15),
+  },
   traffic: {
     /** ThreatCrush's ban-candidate feed; the token is shared with threatcrush.com. */
     feedUrl: opt('TRAFFIC_FEED_URL', 'https://threatcrush.com/api/v1/ban-candidates'),
