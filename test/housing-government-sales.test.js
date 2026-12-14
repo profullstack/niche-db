@@ -11,9 +11,12 @@ import { stateCode } from '../packages/adapters/src/rental-listing.js';
 import {
   BAY_AREA,
   cityLine,
+  keepStored,
+  listingKey,
   metroSearch,
   parseSearch,
   ruuster,
+  toItem,
 } from '../packages/adapters/src/ruuster.js';
 
 const MARIN = {
@@ -378,6 +381,11 @@ describe('Ruuster Bay Area summary walks', () => {
       },
       http,
       deadline: Date.now() + 60_000,
+      // u1 is already stored with its type; u2 has never been seen.
+      previous: async (ids) =>
+        new Map(
+          ids.filter((id) => id.includes(':M1:')).map((id) => [id, { propertyType: 'house' }]),
+        ),
     });
     expect(result.complete).toBe(true);
     // One list page, one map page, and a detail request only for the card the map missed.
@@ -391,10 +399,165 @@ describe('Ruuster Bay Area summary walks', () => {
       longitude: -122.5,
       isRental: false,
       price: 900001,
-      propertyType: null,
+      propertyType: 'house',
     });
     expect(a.tags).toEqual(expect.arrayContaining(['for-sale', 'zip:94947', 'city:novato']));
     expect(b.data.latitude).toBe(38.2);
+  });
+});
+
+describe('Ruuster summary walks type their listings', () => {
+  const card = (n, extra = {}) => ({
+    id: `u${n}`,
+    mlsRecordId: `M${n}`,
+    firstAddress: `${n} Elm St`,
+    secondAddress: 'Novato, CA 94947',
+    price: 900000 + n,
+    status: 'Active',
+    type: 'Residential',
+    isRental: false,
+    media: [`https://ruuster-public.s3.amazonaws.com/x/${n}.jpeg`],
+    ...extra,
+  });
+  const detail = (n) => ({
+    ...card(n),
+    subType: n % 2 ? 'Condominium' : 'SingleFamilyResidence',
+    unifiedSubtype: n % 2 ? 'condo' : 'house',
+    bedrooms: 3,
+    bathrooms: 2,
+    yearBuilt: 1990,
+    description: `Listing ${n} remarks`,
+    onMarketTimestamp: '2026-12-01T10:00:00.000Z',
+    location: { coordinates: [38.1, -122.5] },
+    mlsComplianceInfo: { agentName: 'A. Agent', brokerage: 'B Realty', mlsName: 'BAREIS' },
+  });
+  function walk({ cards, stored = new Map(), budget = 150, detailBudget } = {}) {
+    const asked = [];
+    const http = {
+      request: async () => response('', 404),
+      json: async (url) => {
+        const u = new URL(url);
+        if (u.pathname.startsWith('/api/listings/')) {
+          const id = u.pathname.split('/').pop();
+          asked.push(id);
+          return detail(Number(id.slice(1)));
+        }
+        if (u.searchParams.get('view') === 'map') {
+          return {
+            records: cards.map((c) => ({ id: c.id, location: { coordinates: [38, -122] } })),
+            totalCount: cards.length,
+          };
+        }
+        const page = Number(u.searchParams.get('page'));
+        return { records: cards.slice((page - 1) * 10, page * 10), totalCount: cards.length };
+      },
+    };
+    const lookups = [];
+    return ruuster
+      .pull({
+        config: {
+          ...ruuster.defaults,
+          ...saleConfigOf('ruuster-marin-county-homes-for-sale'),
+          ...(detailBudget === undefined ? {} : { detailBudget }),
+        },
+        http,
+        budget,
+        deadline: Date.now() + 60_000,
+        previous: async (ids) => {
+          lookups.push(ids);
+          return new Map(ids.filter((id) => stored.has(id)).map((id) => [id, stored.get(id)]));
+        },
+      })
+      .then((result) => ({ result, asked, lookups, items: result.items.map(normaliseItem) }));
+  }
+  const saleConfigOf = (slug) => ruuster.defaultSources.find((s) => s.slug === slug).config;
+
+  test('the summary walks are in summary mode with their own detail budget', () => {
+    for (const s of ruuster.defaultSources.filter((x) => x.config.details === false))
+      expect(s.config.detailBudget).toBeGreaterThan(150);
+  });
+
+  test('an untyped listing gets one detail request and comes back typed with its details', async () => {
+    const { asked, items, lookups } = await walk({ cards: [card(1), card(2)] });
+    expect(asked).toEqual(['u1', 'u2']);
+    expect(lookups).toHaveLength(1);
+    const [condo, house] = items;
+    expect(condo.data).toMatchObject({
+      propertyType: 'condo',
+      bedrooms: 3,
+      bathrooms: 2,
+      description: 'Listing 1 remarks',
+      attribution: { agent: 'A. Agent', mls: 'BAREIS' },
+    });
+    expect(condo.summary).toBe('Listing 1 remarks');
+    expect(typeof condo.data.detailedAt).toBe('string');
+    expect(house.data.propertyType).toBe('house');
+    expect(house.tags).toContain('property-type:house');
+  });
+
+  test('a listing already stored typed costs no detail request, and keeps its type', async () => {
+    const first = await walk({ cards: [card(1), card(2)] });
+    const stored = new Map(first.items.map((it) => [it.externalId, JSON.stringify(it.data)]));
+    // The same listings, a price cut later, read again in summary mode.
+    const again = await walk({
+      cards: [card(1, { price: 800000 }), card(2, { status: 'Pending' })],
+      stored,
+    });
+    expect(again.asked).toEqual([]);
+    const [condo, house] = again.items;
+    expect(condo.data).toMatchObject({
+      propertyType: 'condo',
+      price: 800000,
+      bedrooms: 3,
+      yearBuilt: 1990,
+      attribution: { agent: 'A. Agent', brokerage: 'B Realty' },
+    });
+    expect(condo.data.detailedAt).toBe(first.items[0].data.detailedAt);
+    expect(condo.summary).toBe('Listing 1 remarks');
+    expect(condo.publishedAt).toEqual(first.items[0].publishedAt);
+    expect(condo.tags).toContain('property-type:condo');
+    // The card's own facts still win: the new status, not the stored one.
+    expect(house.data.status).toBe('Pending');
+    expect(house.tags).toEqual(expect.arrayContaining(['status:pending', 'property-type:house']));
+    expect(house.tags).not.toContain('status:active');
+  });
+
+  test('a listing looked up once but still untyped is not looked up again', async () => {
+    const stored = new Map([
+      [listingKey(card(1)), { propertyType: null, detailedAt: '2026-12-14T00:00:00Z' }],
+    ]);
+    const { asked } = await walk({ cards: [card(1)], stored });
+    expect(asked).toEqual([]);
+  });
+
+  test('the budget caps detail requests; the walk still completes and the rest wait', async () => {
+    const cards = Array.from({ length: 12 }, (_, n) => card(n + 1));
+    const { asked, items, result } = await walk({ cards, detailBudget: 3 });
+    expect(asked).toHaveLength(3);
+    expect(items).toHaveLength(12);
+    expect(result.complete).toBe(true);
+    expect(items.filter((it) => it.data.propertyType).length).toBe(3);
+    expect(items[5].data.propertyType).toBe(null);
+  });
+
+  test('a relisted row is not carried as retired', () => {
+    const live = normaliseItem(
+      keepStored(
+        toItem(
+          { ...card(1), location: { coordinates: [38, -122] } },
+          parseSearch(metroSearch(MARIN, { rental: false })),
+        ),
+        {
+          propertyType: 'condo',
+          status: 'Off market',
+          discontinued: true,
+          offMarketAt: '2026-12-01T00:00:00Z',
+        },
+      ),
+    );
+    expect(live.data.status).toBe('Active');
+    expect(live.data.discontinued).toBeUndefined();
+    expect(live.data.propertyType).toBe('condo');
   });
 });
 
