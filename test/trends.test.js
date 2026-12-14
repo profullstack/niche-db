@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { migratedPglite, pgliteSql } from './helpers/pglite.js';
 
-process.env.DATABASE_URL ??= 'postgres://test:test@localhost:5432/test';
+process.env.DATABASE_URL ??= 'postgres://localhost/unused';
 process.env.SITE_URL ??= 'https://nichedb.test';
 
 const {
