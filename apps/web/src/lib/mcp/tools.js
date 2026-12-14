@@ -21,6 +21,7 @@ import * as q from '@nichedb/db/queries';
 import * as reputationStore from '@nichedb/db/reputation';
 import * as tldStore from '@nichedb/db/tlds';
 import * as trafficStore from '@nichedb/db/traffic';
+import { trendingReport } from '@nichedb/db/trends';
 import { enqueueRun } from '@nichedb/queue';
 import { whereToBuy } from '../books.js';
 import { businessReport, hasInput, normaliseInput, rdapLookup } from '../business.js';
@@ -231,6 +232,21 @@ export const TOOLS = [
       });
       return items.map((i) => itemOut(i, site()));
     },
+  },
+  {
+    name: 'trending',
+    title: 'Trending',
+    annotations: READ,
+    description:
+      "What the index is filling up with more than the window before: `collections` that took the most more new items (items, prior_items, change), and `topics`, words and names turning up in more sources' item titles (count and prior_count are source-days; score is the lift). Read from a daily rollup, so it changes once a day.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        window: int('Days per window, integer 1-14, default 7, e.g. 7'),
+        limit: int('Rows per list, integer 1-200, default 50, e.g. 20'),
+      },
+    },
+    run: async ({ window, limit }) => trendingReport({ window, limit }),
   },
   {
     name: 'upcoming',

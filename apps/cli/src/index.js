@@ -15,7 +15,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-export const VERSION = '0.79.0';
+export const VERSION = '0.80.0';
 const GEO_FLAGS = ['lat', 'long', 'radius', 'unit', 'bbox', 'sort', 'offset'];
 const DEFAULT_API = process.env.NICHEDB_API ?? 'https://nichedb.dev';
 const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'nichedb');
@@ -114,6 +114,13 @@ export const COMMANDS = [
       '--json',
       '--urls',
     ],
+  },
+  {
+    name: 'trending',
+    usage: 'trending [--window <days>] [--limit n]',
+    summary:
+      'Collections growing fastest and subjects rising in item titles, this window against the last.',
+    options: ['--window <days> (1-14, default 7)', '--limit <n> (1-200, default 50)', '--json'],
   },
   {
     name: 'match',
@@ -838,6 +845,32 @@ export async function run(
         if (flags[k]) qs.set(k, flags[k]);
       const { items } = await client.get(`/api/v1/items?${qs}`);
       printItems(items, { json, urls: flags.urls });
+      return 0;
+    }
+    case 'trending': {
+      const qs = new URLSearchParams();
+      for (const k of ['window', 'limit'])
+        if (flags[k] !== undefined && flags[k] !== true) qs.set(k, flags[k]);
+      const r = await client.get(`/api/trending?${qs}`);
+      if (json) {
+        out(JSON.stringify(r, null, 2));
+        return 0;
+      }
+      out(
+        `Trending: last ${r.window_days} day(s) vs the ${r.window_days} before${r.generated_at ? ` (rolled up ${r.generated_at})` : ''}`,
+      );
+      out('\nCollections growing fastest');
+      for (const c of r.collections)
+        out(
+          `  ${pad(c.slug, 28)} ${pad(c.items, 10)} was ${pad(c.prior_items, 10)} ${c.change > 0 ? '+' : ''}${c.change}`,
+        );
+      if (!r.collections.length) out('  (nothing yet)');
+      out('\nSubjects on the rise (sources)');
+      for (const t of r.topics)
+        out(
+          `  ${pad(t.topic, 32)} ${pad(t.count, 6)} was ${pad(t.prior_count, 6)} score ${t.score}`,
+        );
+      if (!r.topics.length) out('  (nothing yet)');
       return 0;
     }
     case 'match': {

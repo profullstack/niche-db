@@ -12,6 +12,7 @@ import { syncTraffic } from '@nichedb/core/traffic';
 import { buildBigIndexesOnce } from '@nichedb/db/build-indexes';
 import { cleanGinPendingLists } from '@nichedb/db/gin-maintenance';
 import * as q from '@nichedb/db/queries';
+import { rollupTrendDays } from '@nichedb/db/trends';
 import { sendEmail, sendPush } from '@nichedb/notify';
 import { emitFeedItems, emitFollowItems, hooks, wants } from '@nichedb/notify/webhooks';
 import { Worker } from 'bullmq';
@@ -201,6 +202,17 @@ export function startWorkers() {
         concurrency: 1,
         lockDuration: 20 * 60_000,
       }),
+    );
+  if (config.trends.enabled)
+    workers.push(
+      new Worker(
+        QUEUES.trends,
+        async () => {
+          const done = await rollupTrendDays({ days: config.trends.backfillDays, log });
+          return { rolled: done.length };
+        },
+        { connection, streams, concurrency: 1, lockDuration: 60 * 60_000 },
+      ),
     );
   if (config.traffic.feedToken)
     workers.push(

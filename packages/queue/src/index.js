@@ -35,6 +35,8 @@ export const QUEUES = {
   tlds: 'tld-sync',
   /** Hourly: ThreatCrush's ban candidates merged into the /traffic review queue. */
   traffic: 'traffic-sync',
+  /** Daily: yesterday's items rolled up for /trending (missing days filled). */
+  trends: 'trend-rollup',
 };
 
 /*
@@ -83,6 +85,14 @@ export function scheduleSpecs() {
   if (config.tlds.enabled) {
     specs.push([queues.tlds, 'tld-sync', { pattern: config.tlds.cron, tz: 'UTC' }, 'sync']);
   }
+  if (config.trends.enabled) {
+    specs.push([
+      queues.trends,
+      'trend-rollup',
+      { pattern: config.trends.cron, tz: 'UTC' },
+      'rollup',
+    ]);
+  }
   if (config.traffic.feedToken) {
     specs.push([
       queues.traffic,
@@ -113,6 +123,7 @@ export async function installSchedules({ log = console.log } = {}) {
     queues.maintain,
     queues.tlds,
     queues.traffic,
+    queues.trends,
   ]) {
     const wanted = new Set(specs.filter(([q]) => q === queue).map(([, id]) => id));
     for (const s of await queue.getJobSchedulers()) {
@@ -140,6 +151,15 @@ export async function installSchedules({ log = console.log } = {}) {
     // Once at boot as well: an unchanged list costs one fetch, and a fresh
     // deployment (or a new registrar) should not wait a day for its first rows.
     await queues.tlds.add('sync', {}, { jobId: `tlds-boot-${minuteStamp()}`, delay: 60_000 });
+  }
+  if (config.trends.enabled) {
+    // Once at boot as well: a day already rolled costs one query, and a fresh
+    // deployment fills its missing fortnight without waiting for midnight.
+    await queues.trends.add(
+      'rollup',
+      {},
+      { jobId: `trends-boot-${minuteStamp()}`, delay: 120_000 },
+    );
   }
   if (config.traffic.feedToken) {
     await queues.traffic.add('sync', {}, { jobId: `traffic-boot-${minuteStamp()}`, delay: 90_000 });

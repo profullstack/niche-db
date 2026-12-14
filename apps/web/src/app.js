@@ -40,6 +40,7 @@ import { registerSubmit } from './routes/submit.js';
 import { registerTlds } from './routes/tlds.js';
 import { registerTraffic } from './routes/traffic.js';
 import { registerTransit } from './routes/transit.js';
+import { registerTrending } from './routes/trending.js';
 import { registerVehicles } from './routes/vehicles.js';
 import { registerVulns } from './routes/vulns.js';
 import { NotFound } from './views/pages.jsx';
@@ -175,6 +176,8 @@ registerBusiness(app);
 registerPopulation(app);
 /** Top-level domains: /tlds and /api/v1/tlds, after the API middleware so the API half is metered. */
 registerTlds(app);
+/** Trending: /trending and /api/trending, read from the daily rollup (db/trends.js). */
+registerTrending(app);
 /** Bad traffic: /traffic, the human-reviewed IP blocklist, and /api/v1/traffic. */
 registerTraffic(app);
 /** Reputation: one IP-or-domain answer from /traffic, abuse.ch, SURBL and live DNSBLs, and /api/v1/reputation. */
