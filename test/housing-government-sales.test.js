@@ -381,10 +381,12 @@ describe('Ruuster Bay Area summary walks', () => {
       },
       http,
       deadline: Date.now() + 60_000,
-      // u1 is already stored with its type; u2 has never been seen.
+      // u1 is already stored with its type and details; u2 has never been seen.
       previous: async (ids) =>
         new Map(
-          ids.filter((id) => id.includes(':M1:')).map((id) => [id, { propertyType: 'house' }]),
+          ids
+            .filter((id) => id.includes(':M1:'))
+            .map((id) => [id, { propertyType: 'house', detailVersion: 2 }]),
         ),
     });
     expect(result.complete).toBe(true);
@@ -524,10 +526,22 @@ describe('Ruuster summary walks type their listings', () => {
 
   test('a listing looked up once but still untyped is not looked up again', async () => {
     const stored = new Map([
-      [listingKey(card(1)), { propertyType: null, detailedAt: '2026-12-14T00:00:00Z' }],
+      [
+        listingKey(card(1)),
+        { propertyType: null, detailedAt: '2026-12-14T00:00:00Z', detailVersion: 2 },
+      ],
     ]);
     const { asked } = await walk({ cards: [card(1)], stored });
     expect(asked).toEqual([]);
+  });
+
+  test('a listing detailed before property details were kept is looked up once more', async () => {
+    const stored = new Map([
+      [listingKey(card(1)), { propertyType: 'house', detailedAt: '2026-12-14T00:00:00Z' }],
+    ]);
+    const { asked, items } = await walk({ cards: [card(1)], stored });
+    expect(asked).toHaveLength(1);
+    expect(items[0].data.detailVersion).toBe(2);
   });
 
   test('the budget caps detail requests; the walk still completes and the rest wait', async () => {
