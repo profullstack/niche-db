@@ -18,6 +18,7 @@ import {
   Notice,
   Num,
   Pager,
+  RelatedLink,
   Relative,
   SourceCredit,
   Status,
@@ -408,6 +409,7 @@ export const ItemPage = ({
             </a>
           </>
         ) : null}
+        <RelatedLink related={item.data?.related} />
         <Credit item={item} />
       </p>
       {item.summary ? <p class="lede">{item.summary}</p> : null}

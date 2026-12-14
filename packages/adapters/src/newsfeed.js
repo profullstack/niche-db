@@ -181,6 +181,36 @@ function linkOf(it) {
   return link?.text || link?.attrs?.href || null;
 }
 
+/**
+ * One secondary link a publisher declares on purpose, never one dug out of the
+ * description HTML: `<atom:link rel="related" href="…" title="…"/>` inside an
+ * RSS <item>, or `<link rel="related" href="…" title="…"/>` inside an Atom
+ * <entry>. The first http(s) one that is not the item's own link wins; the
+ * title is the publisher's label for it ("Get Glorious Gulp on Google Play"),
+ * cut to 80 characters. Null when the feed declares none.
+ */
+export function relatedOf(it, primaryUrl = null) {
+  const asList = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+  for (const l of [...asList(it['atom:link']), ...asList(it.link)]) {
+    if (String(l?.attrs?.rel ?? '').toLowerCase() !== 'related') continue;
+    const href = String(l.attrs.href ?? '').trim();
+    let url;
+    try {
+      url = new URL(href);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') continue;
+    if (primaryUrl && url.href === primaryUrl) continue;
+    const title = String(l.attrs.title ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80);
+    return { url: url.href, title: title || null };
+  }
+  return null;
+}
+
 export function toItem(feedUrl, it, section = 'world') {
   const outlet = outletOf(feedUrl);
   const url = linkOf(it);
@@ -200,6 +230,7 @@ export function toItem(feedUrl, it, section = 'world') {
     .map((c) => c.text || c.attrs?.term)
     .filter(Boolean)
     .slice(0, 6);
+  const related = relatedOf(it, url);
 
   return {
     // The section is NOT in the id. The same story reaching two desks is one
@@ -228,6 +259,8 @@ export function toItem(feedUrl, it, section = 'world') {
       feed: feedUrl,
       author: first(it['dc:creator'])?.text ?? first(it.author)?.text ?? null,
       categories,
+      // Only when declared, so feeds without one keep the rows (and hashes) they had.
+      ...(related ? { related } : {}),
     },
   };
 }

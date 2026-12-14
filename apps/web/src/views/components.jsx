@@ -154,6 +154,29 @@ export const SourceCredit = ({ adapter }) => {
 // Most collections are government and data-API rows that carry no picture at all, so a
 // placeholder there is just a column of grey boxes. Reserve the slot only to keep a mixed list
 // aligned; when nothing in the list has an image, drop it and let the text start at the edge.
+/**
+ * The one secondary link a feed publisher declared for an item (see relatedOf in
+ * the newsfeed adapter), with its destination host always shown so a reader
+ * knows where it goes before clicking. Anything but http(s) renders nothing.
+ */
+export const RelatedLink = ({ related }) => {
+  let url;
+  try {
+    url = new URL(related?.url ?? '');
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  return (
+    <>
+      {' · '}
+      <a class="related-link" href={url.href} rel="noopener nofollow">
+        {related.title ? `${related.title} (${url.host})` : url.host} ↗
+      </a>
+    </>
+  );
+};
+
 export const ItemRow = ({ item, showSource = true, enrichers = null, reserveThumb = false }) => (
   <li class="item">
     {item.image_url ? (
@@ -196,6 +219,7 @@ export const ItemRow = ({ item, showSource = true, enrichers = null, reserveThum
             </a>
           </>
         ) : null}
+        <RelatedLink related={item.data?.related} />
         <Credit item={item} />
       </p>
       <Tags tags={item.tags} collection={item.collection_slug} />

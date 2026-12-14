@@ -13,12 +13,12 @@ The first deployment is [nichedb.dev](https://nichedb.dev). Run your own on anyt
 | **item** | One row a source produced. Title, URL, when (with `time_known` and `precision`), tags, and the adapter's payload in `data`. |
 | **feed** | A saved query over a collection. Has a page, RSS and JSON Feed renderings, an API endpoint, and followers who are told when it changes by push, email or signed webhook. |
 
-Adapters are one file each in `packages/adapters/src`. One hundred and sixty-one ship today across forty-six collections:
+Adapters are one file each in `packages/adapters/src`, registered in `packages/adapters/src/index.js`. The table lists every one by collection; `test/readme-adapters.test.js` fails when an adapter or collection is missing from it. For the live numbers (collections, sources, items) ask the deployment: `GET /api/v1` carries `stats`, `GET /api/v1/collections` and `GET /api/v1/sources` list them.
 
 | Collection | Adapters | Key needed |
 | --- | --- | --- |
 | games | `steam`, `steam-news`, `igdb`, `igdb-catalog` (every game IGDB knows, walked by id then kept current from updated_at), `wikidata-games`, `steam-catalog` | IGDB only (Twitch client) |
-| packages | `npm`, `pypi`, `crates`, `go-modules`, `huggingface`, `github-releases` (runtimes and frameworks, and NIST's own software under usnistgov as `github-releases-nist`) | no (GitHub token optional) |
+| packages | `npm`, `pypi`, `crates`, `go-modules`, `huggingface`, `github-releases` (runtimes and frameworks, and NIST's own software under usnistgov as `github-releases-nist`), `kaggle` (dataset listings only, no data files) | no (GitHub token optional) |
 | filings | `edgar`, `federal-register` | no |
 | law | `courtlistener` (the newest opinions from the Atom feeds: all courts plus each court's own feed in rotation, or one court), `courtlistener-oral-arguments` (the podcast, with the MP3), `courtlistener-api` (dockets, judges and financial disclosures, one request a run inside the free tier's 125 a day), `courtlistener-catalog` (every court, judge with education and party, disclosure with what it reports, oral argument, opinion cluster with its reporter citations as tags, and the FJC database, from the quarterly bulk dumps; dockets opt-in) | `COURTLISTENER_TOKEN` for the API sources only; the feeds and the dumps are keyless and public domain |
 | music | `musicbrainz`, `musicbrainz-catalog`, `discogs-catalog` | no |
@@ -30,15 +30,15 @@ Adapters are one file each in `packages/adapters/src`. One hundred and sixty-one
 | weather | `nws-alerts`, `nhc-cyclones`, `swpc-space-weather`, `eonet-events` | no |
 | outages | `statuspage` (any Statuspage host) | no |
 | extensions | `firefox-addons`, `vscode-extensions` | no |
-| health | `openfda-recalls`, `clinical-trials` | no |
+| health | `openfda-recalls`, `clinical-trials`, `nppes-providers` (the full NPI registry, monthly) | no |
 | research | `arxiv`, `crossref`, `openalex` (works newest first under a topic or a search; `openalex-algorithms` seeded), `nist-datasets` (every dataset on data.nist.gov, by last revision), `nist-csrc-drafts` (NIST security drafts open for comment, marked closed in place) | no |
 | automotive | `fueleconomy-catalog`, `nhtsa-recalls`, `nhtsa-complaints`, `nhtsa-safety-ratings` | no |
 | markets | `iso-mic-exchanges`, `alpaca-corporate-actions`, `alpaca-news`, `alpaca-assets`, `equity-history`, `nasdaq-halts`, `ecb-fx-rates`, `sec-fundamentals` | Alpaca (`APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, `APCA_FEED` iex or sip); SEC wants `CONTACT_EMAIL` in the user agent |
 | crypto | `coingecko-assets`, `crypto-pairs` | keyless (`COINGECKO_API_KEY` optional; `CRYPTO_PROXY_URL` for Binance.US from a datacenter) |
 | blockchain | `blockchain-providers`: a reviewed directory of free public APIs, with chains, capabilities, endpoints, documentation and access limits; `/blockchain` and `/c/blockchain` | no; upstream limits and production suitability are recorded per provider |
-| crime | `socrata-crime`, `uk-police-crime`, `fbi-crime-estimates`, `police-updates` (39 California police feeds; [source coverage](docs/police-sources.md)) | FBI only (free api.data.gov key) |
+| crime | `socrata-crime`, `uk-police-crime`, `fbi-crime-estimates`, `police-updates` (39 California police feeds; [source coverage](docs/police-sources.md)), `scanner-directory` (an operator-supplied catalog of scanner links you may index), `proscan-scanners` (public scanner servers and their live audio links; no recording or proxying) | FBI only (free api.data.gov key) |
 | public-money | `usaspending-awards`, `ocds-tenders`, `ted-notices` | no |
-| housing | `uk-land-registry`, `freddie-mac-rates`, `building-permits`, `ruuster` (agent saved searches and California metro rentals), `appfolio` and `buildium` (property managers' public vacancy pages), `usda-resales` and `detroit-land-bank` (government sellers' homes for sale) | no |
+| housing | `uk-land-registry`, `freddie-mac-rates`, `building-permits`, `ruuster` (agent saved searches and California metro rentals), `appfolio` and `buildium` (property managers' public vacancy pages), `usda-resales` and `detroit-land-bank` (government sellers' homes for sale), `us-property-sales` (recorded sale prices: Connecticut, Allegheny County, New York City), `hud-fair-market-rents`, `redfin-market` (monthly market data by region since 2012) | no |
 | jobs | `bls-series`, `eurostat`, `warn-layoffs`, `agenticjobs` | no |
 | population | `worldbank-population` (every country, World Bank WDI, CC BY 4.0), `census-acs` (every US state, city and ZIP code from the ACS 5-year Summary File, public domain), `geonames-cities` (cities of 15,000+ everywhere else and their regions, CC BY 4.0); browse the tree at `/population`, or `/api/v1/population/{key}` | no |
 | events | `musicbrainz-events` (about 126,000 concerts, festivals and shows from the MusicBrainz JSON dumps: performers by role, venue with coordinates, date and local start time, setlist, ticketing and setlist.fm links; CC0), `wikidata-festivals` (every music festival on Wikidata with website, place, genres and its MusicBrainz series; CC0). No ticket prices: Ticketmaster and SeatGeek terms forbid storing their data, and StubHub and Vivid Seats offer only affiliate programmes | no |
@@ -60,9 +60,42 @@ Adapters are one file each in `packages/adapters/src`. One hundred and sixty-one
 | forums | `tsbb` | no |
 | coupons | `c0upons` (what c0upons.com took in on its own: submitted codes and its r/couponcodes listings; rows it copied from `deals` are not read back) | no |
 | dht | `bittorrented-dht` (adult material left out) | bittorrented.com's Supabase URL and publishable key (`BITTORRENTED_SUPABASE_URL`, `BITTORRENTED_SUPABASE_KEY`); paused without them |
-| hosting | `findhost`, `buyvps`, `vultr-plans`, `linode-types`, `scaleway-instances`, `ovh-vps`, `storefront` (WHMCS, Blesta and WooCommerce order forms), `lowendbox`, `openserver`; `hetzner-plans`, `digitalocean-sizes`, `upcloud-plans` | no for the first eight (FindHost data is CC BY 4.0: credit FindHost, findhost.app; `OBSCURA_MCP_URL` optional for JavaScript-only shops); Hetzner (`HETZNER_API_TOKEN`), DigitalOcean (`DIGITALOCEAN_TOKEN`) and UpCloud (`UPCLOUD_USERNAME`, `UPCLOUD_PASSWORD`) each need a read-only credential and stay paused without one |
-| threats | `openthreat` (ThreatCrush first; any reporter serving `/.well-known/openthreat.json`), `nvd` (every CVE, by lastModified every 15 minutes; "This product uses the NVD API but is not endorsed or certified by the NVD"), `surbl` (the SURBL lists as a catalogue, and the domains you name looked up in multi.surbl.org; free DNS lookups under SURBL's usage policy, the whole list is only sold as a feed) | no (`NVD_API_KEY` optional, ten times the rate) |
+| hosting | `findhost`, `buyvps`, `vultr-plans`, `linode-types`, `scaleway-instances`, `ovh-vps`, `storefront` (WHMCS, Blesta and WooCommerce order forms), `lowendbox`, `openserver`; `hetzner-plans`, `digitalocean-sizes`, `upcloud-plans`; `hetzner-dedicated` (root servers and the auction), `ovh-dedicated`, `cherry-plans`; GPUs: `vast-offers`, `runpod-gpus`, `datacrunch-instances`, `thunder-gpus`, `tensordock-gpus`, `shadeform-gpus`, `salad-gpus`, `akash-gpus` | no for the first eight and for the dedicated and GPU catalogues (FindHost data is CC BY 4.0: credit FindHost, findhost.app; `OBSCURA_MCP_URL` optional for JavaScript-only shops); Hetzner (`HETZNER_API_TOKEN`), DigitalOcean (`DIGITALOCEAN_TOKEN`) and UpCloud (`UPCLOUD_USERNAME`, `UPCLOUD_PASSWORD`) each need a read-only credential and stay paused without one |
+| threats | `openthreat` (ThreatCrush first; any reporter serving `/.well-known/openthreat.json`), `nvd` (every CVE, by lastModified every 15 minutes; "This product uses the NVD API but is not endorsed or certified by the NVD"), `surbl` (the SURBL lists as a catalogue, and the domains you name looked up in multi.surbl.org; free DNS lookups under SURBL's usage policy, the whole list is only sold as a feed), `abusech` (ThreatFox, URLhaus and Feodo Tracker C2 and malware hosts) | no (`NVD_API_KEY` optional, ten times the rate) |
 | profiles | `openprofiles` (p0dcasters and OutreachGraph listings first; any app that lists the OpenProfile.md files it serves), `sportarr-persons` (Sportarr's 111k names, kept only when Wikidata knows the person as a human with a sport, with their socials), `sportsdb-players`, `installmap-yc-people` (YC companies that run an MCP server, as organizations with their accounts, and their founders) | no |
+| directory | `outreachgraph` (companies and sites from OutreachGraph's public directory; a person only when they publish their own profile) | no |
+| sites | `opensite` (pages as OpenSite records: title, card, canonical, feeds and the og:, twitter: and JSON-LD tags verbatim) | no |
+| webrings | `openwebring` (rings and members from each host's `/.well-known/openwebring.json`) | no |
+| listings | `openlisting` (homes, rentals and cars from the OpenListing file a seller serves on its own origin) | no |
+| conflict | `ucdp-candidate` (monthly), `ucdp-ged` (the reviewed yearly release), `gdelt-conflict` (GDELT 2.0 events: assaults, fights, mass violence and protest reported by two or more outlets) | no (UCDP is CC BY 4.0, credited on every row) |
+| vulns | `osv`, `cisa-kev`, `vulnrichment` (CISA's SSVC reading of each CVE), `openvuln` (publishers' `/.well-known/openvuln.json`), `exploitdb`, `metasploit`, `nuclei`, `poc-in-github` (claims, never vetted), `exploitgym` (the ExploitGym benchmark) | no |
+| blacklists | `smshub-blacklist` (numbers smshub.dev users flagged as spam or scam texters) | no |
+| phone | `nanpa` (who holds every North American number block), `fcc-unwanted-calls` (FCC complaints naming the calling number) | no |
+| mcp | `mcp-registry` (the official registry), `docker-mcp`, `smithery`, `awesome-mcp`, `aitmpl-mcps`, `github-mcp-topics`, `installmap-yc-mcp`, `pit-crawler-mcp` (pushed by the crawler, each proved by a live handshake), `glama-mcp`, `mcpso`, `mcpmarket`, `mcpservers-org` | Glama only (`GLAMA_API_KEY`); `GITHUB_TOKEN` optional |
+| workflows | `reddit-workflows` (r/ClaudeWorkflows through the Arctic Shift archive), `awesome-claude-code`, `aitmpl-components`, `github-agent-topics` | no (`GITHUB_TOKEN` optional) |
+| skills | `awesome-claude-code-skills`, `aitmpl-skills` | no |
+| agents | `awesome-agents`, `aitmpl-agents` | no |
+| commands | `aitmpl-commands` | no |
+| hooks | `aitmpl-hooks` | no |
+| plugins | `plugin-marketplaces` (every plugin in the marketplace manifests of the repositories you name) | no |
+| algorithms | `nist-dads`, `wikidata-algorithms`, `pwc-archive` (Papers With Code as archived on Hugging Face), `rosetta-code`, `thealgorithms` | no |
+| models | `modelsdev` (models.dev prices and capabilities), `openmodel` (a provider's own `/.well-known/openmodel.json`) | no |
+| prices | `openprices` (receipt and shelf prices by barcode from Open Prices, ODbL) | no |
+| parts | `energystar-models`, `cpsc-recalls` | no |
+| injuries | `neiss` (CPSC emergency department injury sample) | no |
+| seedboxes | `ch4nnels` (the ch4nnels.com seedbox register and plans) | no |
+| iptv | `ch4nnels-iptv` (the ch4nnels.com IPTV register, plans and daily price checks) | no |
+| peptides | `searchpeptides` (the search.peptides vendor and listing register) | no |
+| weed | `weedforcrypto` (licensed dispensaries from regulator licence lists) | no |
+| launches | `builtindie` (the built.indie launch board) | no |
+| aircraft | `faa-registry` (the US civil register, nightly, with each Mode S hex) | no |
+| satellites | `gcat-satcat` (McDowell's General Catalog of Artificial Space Objects, CC BY) | no |
+| ships | `digitraffic-ais` (Finland's coastal AIS, CC BY 4.0), `aisstream` (volunteer receivers worldwide) | aisstream only (`AISSTREAM_API_KEY`) |
+| trains | `amtraker` (Amtrak and VIA Rail), `fintraffic-rail`, `trainline-stations` (ODbL) | no |
+| transit | `gtfs-transit`, `gtfs-stops` (only feeds whose terms allow redistribution), `transit-alerts`, `tfl-network` | no |
+| places | `osm-places` (everyday US places from OpenStreetMap, weekly) | no |
+
+A feed anyone suggests at `/submit` becomes a `newsfeed` source in the collection it belongs to. [docs/feeds.md](docs/feeds.md) lists what an item can carry, including one secondary link per item (`<atom:link rel="related" href="…" title="…"/>`), shown beside the primary link with its destination host.
 
 ### The way out (OpenSaaS)
 

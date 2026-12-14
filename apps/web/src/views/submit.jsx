@@ -96,6 +96,15 @@ export const SubmitPage = ({ user, collections, collection, values = {}, notice,
       , the directory this site's podcasts collection reads. Everything else becomes a source here,
       fetched every few minutes, and shows up on its collection page and in the API.
     </p>
+    <p class="muted small">
+      Publishing the feed? Each item can declare one secondary link (a store page beside a browser
+      demo, say) with <code>&lt;atom:link rel="related" href="…" title="…"/&gt;</code>; it is shown
+      beside the primary link with its destination host.{' '}
+      <a href="https://github.com/profullstack/niche-db/blob/main/docs/feeds.md" rel="noopener">
+        What a feed item can carry
+      </a>
+      .
+    </p>
   </Layout>
 );
 
