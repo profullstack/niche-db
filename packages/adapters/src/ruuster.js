@@ -312,6 +312,93 @@ export function listingKey(row) {
   return clean(row?.id) ? `ruuster:${row.id}` : null;
 }
 
+/*
+ * The "Property Details" block of a listing page: Ruuster's `details` tree
+ * (sections, sub-sections, items). Kept as display sections, minus who the
+ * agent and owner are (attribution covers the listing office; owner names are
+ * personal data), and read into `features` for filtering.
+ */
+export const DETAIL_VERSION = 2;
+const SKIP_SECTIONS = /listing agent|co-listing|buyer agent|ownership|owner/i;
+const LIST_KEYS = {
+  heating: 'heating',
+  cooling: 'cooling',
+  appliances: 'appliances',
+  laundry: 'laundry',
+  poolFeatures: 'pool',
+  viewFeatures: 'view',
+  communityFeatures: 'community',
+  architecturalStyle: 'style',
+  hoaIncludes: 'hoaIncludes',
+  flooring: 'flooring',
+  features: 'parking',
+  parkingFeatures: 'parking',
+  fireplaceFeatures: 'fireplace',
+  basement: 'basement',
+  waterSource: 'water',
+  sewer: 'sewer',
+};
+const NUM_KEYS = {
+  totalStories: 'stories',
+  totalFireplaces: 'fireplaces',
+  parkingTotal: 'parking',
+  garageSpaces: 'garage',
+  carportSpaces: 'carport',
+};
+const NONE = /^(none|no|n\/a|na|see remarks|other|unknown)$/i;
+export function propertyDetails(details) {
+  if (!Array.isArray(details) || details.length === 0) return { sections: null, features: null };
+  const sections = [];
+  const features = {};
+  const walk = (nodes, title, out) => {
+    for (const n of nodes) {
+      if (!n || typeof n !== 'object') continue;
+      if (n.type === 'item') {
+        if (!out) continue;
+        const value = typeof n.value === 'number' ? String(n.value) : clean(n.value);
+        const key = clean(n.tKey);
+        if (!value || !key || /^https?:/i.test(value) || /email|phone|mlsid$/i.test(key)) continue;
+        if (!out.items.some((i) => i.key === key))
+          out.items.push({ key, label: clean(n.title) ?? key, value });
+        if (LIST_KEYS[key]) {
+          const list = (features[LIST_KEYS[key]] ??= []);
+          for (const v of value
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean))
+            if (!list.includes(v)) list.push(v);
+        } else if (NUM_KEYS[key]) {
+          const x = Number(value.replace(/[^\d.]/g, ''));
+          if (Number.isFinite(x) && value.trim() !== '') features[NUM_KEYS[key] + 'Count'] = x;
+        } else if (key === 'hoa') features.hoa = value;
+        else if (key === 'seniorCommunity') features.seniorCommunity = /^y/i.test(value);
+      } else if (Array.isArray(n.items)) {
+        const name = clean(n.title) ?? title;
+        if (SKIP_SECTIONS.test(name ?? '')) continue;
+        if (title === null) {
+          const section = { title: name, items: [] };
+          walk(n.items, name, section);
+          if (section.items.length) sections.push(section);
+        } else walk(n.items, name, out);
+      }
+    }
+  };
+  walk(details, null, null);
+  // "None" says the home has no pool / no cooling: keep it out of the lists
+  // a filter matches on, but remember that the listing said so.
+  for (const k of Object.values(LIST_KEYS)) {
+    if (!features[k]) continue;
+    const real = features[k].filter((v) => !NONE.test(v));
+    if (real.length === 0) features[k + 'None'] = true;
+    features[k] = real;
+    if (real.length === 0) delete features[k];
+  }
+  return {
+    sections: sections.length ? sections : null,
+    features: Object.keys(features).length ? features : null,
+  };
+}
+
 export function toItem(row, { origin, agentSlug, currency = 'USD' }, externalId = listingKey(row)) {
   if (!row?.id || !externalId || row.isDeleted || row.isHideAddress) return null;
   const address = [clean(row.firstAddress), clean(row.secondAddress)].filter(Boolean).join(', ');
@@ -416,6 +503,13 @@ export function toItem(row, { origin, agentSlug, currency = 'USD' }, externalId 
         startsAt: clean(h.OpenHouseStartTime),
         endsAt: clean(h.OpenHouseEndTime),
       })),
+      ...(row.details
+        ? (({ sections, features }) => ({
+            propertyDetails: sections,
+            features,
+            detailVersion: DETAIL_VERSION,
+          }))(propertyDetails(row.details))
+        : {}),
       attribution: {
         agent: clean(attribution.agentName),
         office: clean(attribution.brokerage) ?? clean(row.listOfficeName),
@@ -438,6 +532,9 @@ export function toItem(row, { origin, agentSlug, currency = 'USD' }, externalId 
  */
 const DETAIL_FIELDS = [
   'propertyType',
+  'propertyDetails',
+  'features',
+  'detailVersion',
   'detailedAt',
   'description',
   'listedAt',
@@ -657,13 +754,14 @@ export const ruuster = defineAdapter({
             const location = located.get(card.id);
             const prev = parseData(stored.get(key));
             /*
-             * Cards carry no MLS subtype, so a listing gets one detail request
-             * (subtype, beds, baths, description, attribution) the first time
-             * it is seen untyped, while the budget lasts; the rest wait for a
+             * Cards carry no MLS subtype or property details, so a listing gets
+             * one detail request (subtype, description, property details,
+             * attribution) the first time it is seen, and once more when the
+             * stored detail predates DETAIL_VERSION, while the budget lasts; the rest wait for a
              * later run. So does a card the map page missed (the order shifted
              * between the two requests), for its coordinates.
              */
-            const untyped = !prev?.propertyType && !prev?.detailedAt;
+            const untyped = (prev?.detailVersion ?? 0) < DETAIL_VERSION;
             let detail = null;
             if ((untyped || !location) && details < detailBudget) {
               const d = await get(`${search.origin}/api/listings/${encodeURIComponent(card.id)}`);
@@ -679,7 +777,10 @@ export const ruuster = defineAdapter({
                 }
               : { ...cityLine(card.secondAddress), ...card, location };
             item = toItem(row, { ...search, currency }, key);
-            if (item && detail) item.data.detailedAt = new Date().toISOString();
+            if (item && detail) {
+              item.data.detailedAt = new Date().toISOString();
+              item.data.detailVersion = DETAIL_VERSION;
+            }
             if (item && prev) item = keepStored(item, prev);
           }
           if (item) items.push(item);

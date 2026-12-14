@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { adapterByName } from '../packages/adapters/src/index.js';
 import {
+  DETAIL_VERSION,
   listingKey,
   parseSearch,
+  propertyDetails,
   ruuster,
   SAN_JOSE_SEARCH,
   toItem,
@@ -237,5 +239,115 @@ describe('Ruuster ingestion', () => {
     expect(result.items).toEqual([]);
     expect(result.cursor).toEqual({});
     expect(adapterByName('ruuster').collection).toBe('housing');
+  });
+});
+
+describe('ruuster property details', () => {
+  // Trimmed from a live detail (9 Betty Ln, Atherton, 2026-12-14).
+  const details = [
+    {
+      type: 'section',
+      title: 'Home Details Summary',
+      items: [
+        {
+          type: 'item',
+          tKey: 'propertySubType',
+          title: 'Property Sub Type',
+          value: 'Single Family Residence',
+        },
+        { type: 'item', tKey: 'heating', title: 'Heating', value: 'Forced Air,Heat Pump' },
+        { type: 'item', tKey: 'cooling', title: 'Cooling', value: 'Central Air' },
+        { type: 'item', tKey: 'poolFeatures', title: 'Pool Features', value: 'None' },
+        { type: 'item', tKey: 'totalStories', title: 'Total Stories', value: '2' },
+        {
+          type: 'item',
+          tKey: 'virtualTourBranded',
+          title: 'Virtual Tour',
+          value: 'https://tour.example/1',
+        },
+      ],
+    },
+    {
+      type: 'section',
+      title: 'Interior Features',
+      items: [
+        {
+          type: 'section',
+          title: 'Dimensions and Layout',
+          items: [{ type: 'item', tKey: 'livingArea', title: 'Living Area', value: '5,000 sqft' }],
+        },
+        {
+          type: 'section',
+          title: 'Heating & Cooling',
+          items: [{ type: 'item', tKey: 'cooling', title: 'Cooling', value: 'Central Air' }],
+        },
+      ],
+    },
+    {
+      type: 'section',
+      title: 'Exterior Features',
+      items: [
+        { type: 'item', tKey: 'waterSource', title: 'Water Source', value: 'Public' },
+        {
+          type: 'section',
+          title: 'Parking Features',
+          items: [{ type: 'item', tKey: 'garageSpaces', title: 'Garage Spaces', value: '3' }],
+        },
+      ],
+    },
+    {
+      type: 'section',
+      title: 'Listing Agent',
+      items: [{ type: 'item', tKey: 'email', title: 'Email', value: 'agent@example.test' }],
+    },
+    {
+      type: 'section',
+      title: 'Current Ownership Information',
+      items: [{ type: 'item', tKey: 'ownerNames', title: 'Owner Names', value: 'JANE DOE' }],
+    },
+  ];
+
+  test('keeps the display sections and reads features for filters', () => {
+    const { sections, features } = propertyDetails(details);
+    expect(sections.map((s) => s.title)).toEqual([
+      'Home Details Summary',
+      'Interior Features',
+      'Exterior Features',
+    ]);
+    expect(sections[1].items.map((i) => i.value)).toEqual(['5,000 sqft', 'Central Air']);
+    expect(JSON.stringify(sections)).not.toContain('JANE DOE');
+    expect(JSON.stringify(sections)).not.toContain('agent@example.test');
+    expect(JSON.stringify(sections)).not.toContain('https://');
+    expect(features).toEqual({
+      heating: ['Forced Air', 'Heat Pump'],
+      cooling: ['Central Air'],
+      poolNone: true,
+      storiesCount: 2,
+      water: ['Public'],
+      garageCount: 3,
+    });
+  });
+
+  test('a detail row carries them into the item', () => {
+    const item = toItem(
+      {
+        id: 'abc',
+        firstAddress: '9 Betty Ln',
+        secondAddress: 'Atherton, CA 94027',
+        city: 'Atherton',
+        state: 'CA',
+        price: 16000,
+        details,
+      },
+      { origin: 'https://x.ruuster.com', agentSlug: 'a' },
+      'k1',
+    );
+    expect(item.data.detailVersion).toBe(DETAIL_VERSION);
+    expect(item.data.features.cooling).toEqual(['Central Air']);
+    expect(item.data.propertyDetails).toHaveLength(3);
+  });
+
+  test('nothing to read is null, not an empty object', () => {
+    expect(propertyDetails(undefined)).toEqual({ sections: null, features: null });
   });
 });
