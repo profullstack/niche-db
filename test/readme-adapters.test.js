@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 
-process.env.DATABASE_URL ??= 'postgres://test:test@localhost:5432/test';
+process.env.DATABASE_URL ??= 'postgres://localhost:5432/unused';
 const { ADAPTERS } = await import('../packages/adapters/src/index.js');
 
 const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-process.env.DATABASE_URL ??= 'postgres://test:test@localhost:5432/test';
+process.env.DATABASE_URL ??= 'postgres://localhost:5432/unused';
 process.env.SITE_URL ??= 'https://nichedb.test';
 
 const { parseFeed } = await import('../../../../packages/adapters/src/newsfeed.js');
