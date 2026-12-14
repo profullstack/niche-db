@@ -151,6 +151,13 @@ const saleConfig = (key) => ({
   currency: 'USD',
   resumeMinutes: 5,
   details: false,
+  /*
+   * Cards carry no MLS subtype, so each listing not yet stored typed gets one
+   * detail request. 300 a run (on top of the ~105 page requests, all 250 ms
+   * apart, inside the 4-minute run) types a county's backlog of ~1,600 within
+   * a day of six-hourly walks; once typed, a listing costs nothing again.
+   */
+  detailBudget: 300,
 });
 const bay = (key) => BAY_AREA.includes(key);
 
@@ -392,6 +399,9 @@ export function toItem(row, { origin, agentSlug, currency = 'USD' }, externalId 
       propertyType,
       status,
       mlsStatus: clean(row.mlsStatus),
+      listedAt: date.publishedAt ? date.publishedAt.toISOString() : null,
+      // The item's summary, kept in data too so a summary-mode run can carry it.
+      description: clean(row.description),
       photos,
       isRental: row.isRental === true,
       newConstruction: row.newConstruction === true,
@@ -419,6 +429,77 @@ export function toItem(row, { origin, agentSlug, currency = 'USD' }, externalId 
   };
 }
 
+/*
+ * What a summary card does not say and one detail request did. A summary run
+ * rewrites the whole row, so these are carried over from the stored row
+ * whenever the card leaves them empty; the card wins wherever it speaks.
+ * Status, price and the retirement marks are never carried: they are the
+ * card's to state.
+ */
+const DETAIL_FIELDS = [
+  'propertyType',
+  'detailedAt',
+  'description',
+  'listedAt',
+  'city',
+  'state',
+  'postalCode',
+  'latitude',
+  'longitude',
+  'bedrooms',
+  'bathrooms',
+  'squareFeet',
+  'lotSizeAcres',
+  'lotSizeSquareFeet',
+  'yearBuilt',
+  'garageSpaces',
+  'parkingSpaces',
+  'associationFee',
+  'photos',
+  'attribution',
+];
+const parseData = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? null));
+const blank = (v) =>
+  v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+
+/** A summary-mode item with the detail-only fields its stored row already holds. */
+export function keepStored(item, stored) {
+  const prev = parseData(stored);
+  if (!item || !prev || typeof prev !== 'object') return item;
+  const data = { ...item.data };
+  for (const key of DETAIL_FIELDS) {
+    const old = prev[key];
+    if (blank(old)) continue;
+    if (key === 'attribution' && old && typeof old === 'object') {
+      const mine = data.attribution ?? {};
+      data.attribution = { ...old };
+      for (const [k, v] of Object.entries(mine)) if (!blank(v)) data.attribution[k] = v;
+    } else if (blank(data[key])) {
+      data[key] = old;
+    } else if (key === 'photos' && Array.isArray(old) && old.length > data.photos.length) {
+      // A card shows a photo or two; the detail's whole gallery stays.
+      data.photos = old;
+    }
+  }
+  const out = {
+    ...item,
+    summary: item.summary ?? data.description ?? null,
+    imageUrl: data.photos?.[0] ?? item.imageUrl ?? null,
+    data,
+    tags: listingTags({
+      city: data.city,
+      state: data.state,
+      postalCode: data.postalCode,
+      status: data.status,
+      propertyType: data.propertyType,
+      isRental: data.isRental,
+      extra: ['ruuster'],
+    }),
+  };
+  if (!item.publishedAt && data.listedAt) Object.assign(out, looseDate(data.listedAt));
+  return out;
+}
+
 export const ruuster = defineAdapter({
   name: 'ruuster',
   title: 'Ruuster property listings',
@@ -442,6 +523,12 @@ export const ruuster = defineAdapter({
       label: 'Minutes between the runs of one walk',
       type: 'number',
       help: 'A search bigger than one run continues after this pause (1 by default).',
+    },
+    {
+      key: 'detailBudget',
+      label: 'Detail requests per run',
+      type: 'number',
+      help: "Overrides the deployment's per-run budget. In summary mode it goes to listings not yet stored with a type.",
     },
     {
       key: 'details',
@@ -469,7 +556,15 @@ export const ruuster = defineAdapter({
   // listed is ordinary and the walk's own completeness is the guard.
   turnover: true,
   retire: (item) => retireListing(item),
-  async pull({ config, cursor = {}, http, budget = 150, deadline = Infinity, log = () => {} }) {
+  async pull({
+    config,
+    cursor = {},
+    http,
+    budget = 150,
+    deadline = Infinity,
+    log = () => {},
+    previous,
+  }) {
     const search = parseSearch(config.savedSearchUrl);
     const currency = config.currency ?? 'USD';
     if (!['USD', 'CAD'].includes(currency)) throw new Error('ruuster currency must be USD or CAD');
@@ -480,7 +575,9 @@ export const ruuster = defineAdapter({
       if (!robots.allows(path)) throw new Error(`robots.txt disallows ${search.origin}${path}`);
     }
     const spacing = Math.max(250, robots.delayMs);
-    const detailBudget = bounded(budget, 150, 0, 1000);
+    // A source may name its own per-run budget (the summary walks do, to type
+    // their backlog); otherwise the deployment's.
+    const detailBudget = bounded(config.detailBudget ?? budget, 150, 0, 1000);
     const resume = cursor.searchKey === search.key;
     let page = resume ? bounded(cursor.page ?? 1, 1, 1, 100000) : 1;
     let offset = resume ? bounded(cursor.offset ?? 0, 0, 0, 10) : 0;
@@ -528,6 +625,12 @@ export const ruuster = defineAdapter({
       }
       total = doc.totalCount;
       const rows = doc.records;
+      // Summary mode asks what this source already holds for the page's cards:
+      // a listing stored with its type (or already looked up) costs no detail.
+      const stored =
+        withDetails || typeof previous !== 'function'
+          ? new Map()
+          : await previous(rows.map((r) => listingKey(r)).filter(Boolean));
       // Ruuster currently fixes the page size at ten; failing explicitly is
       // safer than silently skipping inventory if its pagination changes.
       if (rows.length > 10 || (rows.length < 10 && (page - 1) * 10 + rows.length < total)) {
@@ -539,7 +642,7 @@ export const ruuster = defineAdapter({
         if (!card?.id || !key) throw new Error('ruuster returned a listing without an identity');
         if (!seen.has(key)) {
           if (!hasTime()) break;
-          let row;
+          let item;
           if (withDetails) {
             if (details >= detailBudget) break;
             const detail = await get(
@@ -548,22 +651,37 @@ export const ruuster = defineAdapter({
             if (!detail || detail.id !== card.id)
               throw new Error('ruuster returned invalid listing details');
             details++;
-            row = { ...card, ...detail };
+            item = toItem({ ...card, ...detail }, { ...search, currency }, key);
           } else {
             if (!(mapFrom <= page && page < mapFrom + MAP_SPAN)) await readMap(page);
-            let location = located.get(card.id);
-            // A card the map page missed (the order shifted between the two
-            // requests) gets its one detail request, while the budget lasts.
-            if (!location && details < detailBudget) {
-              const detail = await get(
-                `${search.origin}/api/listings/${encodeURIComponent(card.id)}`,
-              );
+            const location = located.get(card.id);
+            const prev = parseData(stored.get(key));
+            /*
+             * Cards carry no MLS subtype, so a listing gets one detail request
+             * (subtype, beds, baths, description, attribution) the first time
+             * it is seen untyped, while the budget lasts; the rest wait for a
+             * later run. So does a card the map page missed (the order shifted
+             * between the two requests), for its coordinates.
+             */
+            const untyped = !prev?.propertyType && !prev?.detailedAt;
+            let detail = null;
+            if ((untyped || !location) && details < detailBudget) {
+              const d = await get(`${search.origin}/api/listings/${encodeURIComponent(card.id)}`);
               details++;
-              if (detail?.id === card.id) location = detail.location;
+              if (d?.id === card.id) detail = d;
             }
-            row = { ...cityLine(card.secondAddress), ...card, location };
+            const row = detail
+              ? {
+                  ...cityLine(card.secondAddress),
+                  ...card,
+                  ...detail,
+                  location: detail.location ?? location,
+                }
+              : { ...cityLine(card.secondAddress), ...card, location };
+            item = toItem(row, { ...search, currency }, key);
+            if (item && detail) item.data.detailedAt = new Date().toISOString();
+            if (item && prev) item = keepStored(item, prev);
           }
-          const item = toItem(row, { ...search, currency }, key);
           if (item) items.push(item);
           seen.add(key);
         }
