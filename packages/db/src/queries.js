@@ -1245,6 +1245,7 @@ export async function matchItems(
     date = null,
     fallback = null,
     now = new Date(),
+    timeoutMs = 0,
     db = sql,
     ...location
   } = {},
@@ -1262,7 +1263,13 @@ export async function matchItems(
     t = String(fallback ?? '').trim() || t;
   }
   const wantedTags = (tags ?? []).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
-  return db`
+  // `timeoutMs` bounds the statement; see `bounded`. A trigram match over every
+  // title ran for minutes after its caller had gone, and enough of them at once
+  // starved every other read on the server.
+  return bounded(
+    db,
+    timeoutMs,
+    (d) => d`
     select ${itemSelection(db)}, ${geo.distance} as distance_m,
       similarity(i.title, ${t}) as score
     from items i join sources s on s.id = i.source_id join collections c on c.id = i.collection_id
@@ -1279,23 +1286,28 @@ export async function matchItems(
       score desc,
       i.id desc
     limit ${Math.min(Math.max(1, limit), 50)}
-  `.then((rows) =>
+  `,
+  ).then((rows) =>
     rows.filter(
       (r) => Number(r.score) >= minScore || String(r.title).toLowerCase().includes(t.toLowerCase()),
     ),
   );
 }
 
-/** What is coming: items dated in the future, soonest first. */
+/** What is coming: items dated in the future, soonest first. `timeoutMs` bounds the statement; see `bounded`. */
 export async function upcomingItems({
   collectionId = null,
   days = 30,
   limit = 100,
+  timeoutMs = 0,
   db = sql,
   ...location
 } = {}) {
   const geo = geoSql(db, location);
-  return db`
+  return bounded(
+    db,
+    timeoutMs,
+    (d) => d`
     select ${itemSelection(db)}, ${geo.distance} as distance_m
     from items i join sources s on s.id = i.source_id join collections c on c.id = i.collection_id
     where (${collectionId === null} or i.collection_id = ${collectionId})
@@ -1304,7 +1316,8 @@ export async function upcomingItems({
       and ${geo.where}
     order by case when ${location.sort === 'distance'} then ${geo.distance} end asc, i.published_at asc
     limit ${Math.min(Math.max(1, limit), 500)}
-  `;
+  `,
+  );
 }
 
 /**

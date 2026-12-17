@@ -350,6 +350,7 @@ export function registerApi(app) {
       // written; a title keeps its cleaned name.
       fallback: parsed.kind === 'fixture' ? cleanChannelName(raw) : null,
       limit: lim(c.req.query('limit'), 5, 50),
+      timeoutMs: config.web.queryTimeoutMs,
     });
     c.header('cache-control', 'public, max-age=300');
     return c.json({
@@ -366,6 +367,7 @@ export function registerApi(app) {
       collectionId: col?.id ?? null,
       days: lim(c.req.query('days'), 30, 365),
       limit: lim(c.req.query('limit'), 100, 200),
+      timeoutMs: config.web.queryTimeoutMs,
     });
     c.header('cache-control', 'public, max-age=300');
     return c.json({ count: items.length, items: items.map((i) => itemOut(i, site())) });
