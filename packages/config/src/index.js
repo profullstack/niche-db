@@ -145,6 +145,8 @@ export const config = {
     /** Premium sits between a free key and the operator tier. */
     premiumPerHour: num('API_PREMIUM_PER_HOUR', 30_000),
     proPerHour: num('API_PRO_PER_HOUR', 120_000),
+    /** Requests one caller (key, pass or address) may have open at once; more are refused with 429. 0 = no cap. */
+    maxInflight: num('API_MAX_INFLIGHT', 6),
   },
 
   adapters: {
