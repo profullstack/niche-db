@@ -270,6 +270,7 @@ export const TOOLS = [
         collectionId: col?.id ?? null,
         days: Number(days) || 30,
         limit: Math.min(Number(limit) || 50, 200),
+        timeoutMs: config.web.queryTimeoutMs,
       });
       return items.map((i) => itemOut(i, site()));
     },
@@ -299,6 +300,7 @@ export const TOOLS = [
         collectionId: col?.id ?? null,
         kind: kind ?? null,
         limit: Math.min(Number(limit) || 20, 100),
+        timeoutMs: config.web.queryTimeoutMs,
       });
       return items.map((i) => itemOut(i, site()));
     },
@@ -339,6 +341,7 @@ export const TOOLS = [
         date: /^\d{4}-\d{2}-\d{2}$/.test(String(date ?? '')) ? date : null,
         fallback: parsed.kind === 'fixture' ? cleanChannelName(String(term)) : null,
         limit: Math.min(Number(limit) || 5, 50),
+        timeoutMs: config.web.queryTimeoutMs,
       });
       return {
         parsed,

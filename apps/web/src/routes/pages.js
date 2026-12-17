@@ -129,7 +129,12 @@ export function registerPages(app) {
         }),
         before || tag || kind || Object.keys(geo).length
           ? []
-          : q.upcomingItems({ collectionId: collection.id, days: 14, limit: 8 }),
+          : q.upcomingItems({
+              collectionId: collection.id,
+              days: 14,
+              limit: 8,
+              timeoutMs: config.web.queryTimeoutMs,
+            }),
         stored ? stored.kinds : q.kindsForCollection(collection.id),
         stored ? stored.tags : q.topTags(collection.id),
       ]);
