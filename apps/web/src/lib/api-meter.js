@@ -2,11 +2,13 @@ import { createHash } from 'node:crypto';
 import { config } from '@nichedb/config';
 import * as q from '@nichedb/db/queries';
 import { callerAddress } from './auth-throttle.js';
+import { createInflightGate } from './inflight-gate.js';
 import { apiLimitFor, planOf } from './premium.js';
 import { gatewayFor } from './pricing.js';
 
 const site = () => config.siteUrl;
 const HOUR = 3600;
+const inflight = createInflightGate(config.api.maxInflight);
 
 /**
  * Per-hour metering for the machine surfaces (/api/v1 and MCP): by key when
@@ -39,6 +41,25 @@ export async function apiMeter(c, next) {
     : paid
       ? config.api.premiumPerHour
       : config.api.anonPerHour;
+  // Refused before it is counted: a caller at its cap spends no quota and no database time.
+  const release = inflight.enter(bucket);
+  if (!release) {
+    c.header('retry-after', '2');
+    return c.json(
+      {
+        error: `Too many requests in flight: at most ${config.api.maxInflight} at once per caller. Wait for one to finish, then send the next.`,
+      },
+      429,
+    );
+  }
+  try {
+    return await metered(c, next, { bucket, limit, viaKey, paid, plan, gateway });
+  } finally {
+    release();
+  }
+}
+
+async function metered(c, next, { bucket, limit, viaKey, paid, plan, gateway }) {
   const used = await q.bumpApiUsage(bucket);
   const headers = {
     'x-ratelimit-limit': String(limit),
