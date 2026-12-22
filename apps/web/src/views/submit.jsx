@@ -136,6 +136,11 @@ export const SubmissionsAdmin = ({ user, pending, decided, collections, notice, 
         </p>
       </div>
       <div class="actions">
+        {pending.length > 0 ? (
+          <form method="post" action="/admin/submissions/approve-all" class="inline">
+            <button type="submit">Approve all {pending.length}</button>
+          </form>
+        ) : null}
         <a class="ghost button" href="/admin/knowledge">
           Knowledge queue
         </a>

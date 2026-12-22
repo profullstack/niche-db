@@ -117,6 +117,28 @@ describe('the admin queue', () => {
     expect(html).toContain('A &lt;b&gt;Show&lt;/b&gt;');
   });
 
+  test('offers Approve all at the top only while something is waiting', async () => {
+    const some = await renderIn(() =>
+      SubmissionsAdmin({
+        user: admin,
+        pending: [
+          { id: 's1', feed_url: 'https://a.example/feed', created_at: new Date(), probe: null },
+          { id: 's2', feed_url: 'https://b.example/feed', created_at: new Date(), probe: null },
+        ],
+        decided: [],
+        collections,
+      }),
+    );
+    expect(some).toContain('<form method="post" action="/admin/submissions/approve-all"');
+    expect(some).toContain('Approve all 2');
+    // At the top: before the table of single decisions.
+    expect(some.indexOf('approve-all')).toBeLessThan(some.indexOf('<table'));
+    const none = await renderIn(() =>
+      SubmissionsAdmin({ user: admin, pending: [], decided: [], collections }),
+    );
+    expect(none).not.toContain('approve-all');
+  });
+
   test('says where an approved one went', async () => {
     const decided = [
       {
