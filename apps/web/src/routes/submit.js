@@ -152,6 +152,43 @@ export function registerSubmit(app) {
     );
   });
 
+  // Registered before `/:id`, which would otherwise read "approve-all" as an id.
+  app.post('/admin/submissions/approve-all', async (c) => {
+    const reviewer = await requireReviewer(c);
+    const pending = await visibleSubmissions(reviewer, { status: 'pending', limit: 200 });
+    // One at a time, each into the collection it was suggested for (the same
+    // default its own Approve button offers). One that fails stays in the
+    // queue and does not stop the rest.
+    let approved = 0;
+    const failed = [];
+    for (const s of pending) {
+      try {
+        await approveSubmission(reviewer, s.id, { collection: s.collection_slug ?? 'news' });
+        approved++;
+      } catch (err) {
+        if (!(err instanceof Denied)) console.error('approve-all', s.id, err);
+        failed.push({ id: s.id, feed_url: s.feed_url, error: err.message });
+      }
+    }
+    const notice =
+      pending.length === 0
+        ? 'Nothing waiting.'
+        : `Approved ${approved} of ${pending.length}.` +
+          (failed.length ? ` ${failed.length} still waiting.` : '');
+    const error = failed.length
+      ? `Not approved: ${failed
+          .slice(0, 5)
+          .map((f) => `${f.feed_url} (${f.error})`)
+          .join('; ')}${failed.length > 5 ? `; and ${failed.length - 5} more` : ''}`.slice(0, 900)
+      : undefined;
+    return respond(c, {
+      json: { ok: failed.length === 0, approved, failed },
+      redirectTo: '/admin/submissions',
+      notice,
+      error,
+    });
+  });
+
   app.post('/admin/submissions/:id', async (c) => {
     const admin = await requireReviewer(c);
     const body = await c.req.parseBody();
