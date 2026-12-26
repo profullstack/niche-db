@@ -27,6 +27,7 @@ import {
 } from './components.jsx';
 import { RedeemPanel } from './credits.jsx';
 import { EnrichmentBlocks } from './enrichment.jsx';
+import { GoldilocksBlock } from './goldilocks.jsx';
 import { Layout } from './Layout.jsx';
 import { PremiumUpsell } from './PremiumUpsell.jsx';
 import { AwardForm, AwardPills, PlanBadge } from './premium.jsx';
@@ -376,6 +377,7 @@ export function describeQuery(q) {
 }
 
 export const ItemPage = ({
+  goldilocks = null,
   nearby = null,
   contextOptions = {},
   user,
@@ -420,6 +422,7 @@ export const ItemPage = ({
           {item.data?.jurisdiction}. The incident time and exact location are not supplied here.
         </p>
       ) : null}
+      {goldilocks ? <GoldilocksBlock score={goldilocks} /> : null}
       <AwardPills counts={awardCounts} />
       <AwardForm
         targetType="item"

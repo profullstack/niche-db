@@ -15,7 +15,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-export const VERSION = '0.81.0';
+export const VERSION = '0.82.0';
 const GEO_FLAGS = ['lat', 'long', 'radius', 'unit', 'bbox', 'sort', 'offset'];
 const DEFAULT_API = process.env.NICHEDB_API ?? 'https://nichedb.dev';
 const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'nichedb');
@@ -121,6 +121,18 @@ export const COMMANDS = [
     summary:
       'Collections growing fastest and subjects rising in item titles, this window against the last.',
     options: ['--window <days> (1-14, default 7)', '--limit <n> (1-200, default 50)', '--json'],
+  },
+  {
+    name: 'goldilocks',
+    usage: 'goldilocks [title] [--kind film|tv|game] [--sort …] [--limit n]',
+    summary: 'Critic and audience scores averaged, for films, TV shows and games.',
+    options: [
+      '--kind <film|tv|game>',
+      '--sort <score|worst|audience|critics|agree|newest>',
+      '--limit <n> (1-200, default 50)',
+      '--offset <n>',
+      '--json',
+    ],
   },
   {
     name: 'match',
@@ -845,6 +857,24 @@ export async function run(
         if (flags[k]) qs.set(k, flags[k]);
       const { items } = await client.get(`/api/v1/items?${qs}`);
       printItems(items, { json, urls: flags.urls });
+      return 0;
+    }
+    case 'goldilocks': {
+      const qs = new URLSearchParams();
+      if (rest.length) qs.set('q', rest.join(' '));
+      for (const k of ['kind', 'sort', 'limit', 'offset'])
+        if (flags[k] !== undefined && flags[k] !== true) qs.set(k, flags[k]);
+      const r = await client.get(`/api/v1/goldilocks?${qs}`);
+      if (json) {
+        out(JSON.stringify(r, null, 2));
+        return 0;
+      }
+      out(`${pad('Goldilocks', 12)}${pad('Critics', 9)}${pad('Audience', 10)}Title`);
+      for (const s of r.scores)
+        out(
+          `${pad(`${s.goldilocks}%`, 12)}${pad(`${s.critic.score}%`, 9)}${pad(`${s.audience.score}%`, 10)}${s.title}${s.year ? ` (${s.year})` : ''}`,
+        );
+      if (!r.scores.length) out('(no title with both scores)');
       return 0;
     }
     case 'trending': {

@@ -2,6 +2,7 @@ import { config } from '@nichedb/config';
 import { describeAdapters, describeEnrichers } from '@nichedb/core';
 import { geoQueryFields } from '@nichedb/core/geo';
 import { cleanChannelName, parseName } from '@nichedb/core/names';
+import { goldilocksOf } from '@nichedb/db/goldilocks';
 import * as q from '@nichedb/db/queries';
 import { enqueueRun } from '@nichedb/queue';
 import { COMMANDS } from '@profullstack/nichedb';
@@ -394,8 +395,9 @@ export function registerApi(app) {
   app.get('/api/v1/items/:id', async (c) => {
     const item = await q.getItem(Number(c.req.param('id')));
     if (!item) return c.json({ error: 'not found' }, 404);
+    const goldilocks = await goldilocksOf(item).catch(() => null);
     c.header('cache-control', 'public, max-age=300');
-    return c.json({ item: itemOut(item, site()) });
+    return c.json({ item: { ...itemOut(item, site()), ...(goldilocks ? { goldilocks } : {}) } });
   });
   app.get('/api/v1/search', async (c) => {
     const term = (c.req.query('q') ?? '').trim();

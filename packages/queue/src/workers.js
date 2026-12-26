@@ -11,6 +11,7 @@ import { syncTlds } from '@nichedb/core/tlds';
 import { syncTraffic } from '@nichedb/core/traffic';
 import { buildBigIndexesOnce } from '@nichedb/db/build-indexes';
 import { cleanGinPendingLists } from '@nichedb/db/gin-maintenance';
+import { rollupGoldilocks } from '@nichedb/db/goldilocks';
 import * as q from '@nichedb/db/queries';
 import { rollupTrendDays } from '@nichedb/db/trends';
 import { sendEmail, sendPush } from '@nichedb/notify';
@@ -213,6 +214,15 @@ export function startWorkers() {
         },
         { connection, streams, concurrency: 1, lockDuration: 60 * 60_000 },
       ),
+    );
+  if (config.goldilocks.enabled)
+    workers.push(
+      new Worker(QUEUES.goldilocks, async () => rollupGoldilocks({ log }), {
+        connection,
+        streams,
+        concurrency: 1,
+        lockDuration: 60 * 60_000,
+      }),
     );
   if (config.traffic.feedToken)
     workers.push(

@@ -1,6 +1,6 @@
 {
   "name": "@nichedb/db",
-  "version": "0.81.0",
+  "version": "0.82.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -28,7 +28,8 @@
     "./vulns": "./src/vulns.js",
     "./products": "./src/products.js",
     "./places": "./src/places.js",
-    "./trends": "./src/trends.js"
+    "./trends": "./src/trends.js",
+    "./goldilocks": "./src/goldilocks.js"
   },
   "dependencies": {
     "@nichedb/config": "workspace:*",

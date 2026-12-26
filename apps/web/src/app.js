@@ -20,6 +20,7 @@ import { registerCoinpay } from './routes/coinpay.js';
 import { registerCrawlStatus } from './routes/crawlstatus.js';
 import { registerCredits } from './routes/credits.js';
 import { registerDataDumps } from './routes/data-dumps.js';
+import { registerGoldilocks } from './routes/goldilocks.js';
 import { registerKnowledge } from './routes/knowledge.js';
 import { registerLyrics } from './routes/lyrics.js';
 import { registerManage } from './routes/manage.js';
@@ -178,6 +179,9 @@ registerPopulation(app);
 registerTlds(app);
 /** Trending: /trending and /api/trending, read from the daily rollup (db/trends.js). */
 registerTrending(app);
+
+/** The Goldilocks Score: /goldilocks and /api/v1/goldilocks (db/goldilocks.js). */
+registerGoldilocks(app);
 /** Bad traffic: /traffic, the human-reviewed IP blocklist, and /api/v1/traffic. */
 registerTraffic(app);
 /** Reputation: one IP-or-domain answer from /traffic, abuse.ch, SURBL and live DNSBLs, and /api/v1/reputation. */

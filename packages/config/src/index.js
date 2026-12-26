@@ -406,6 +406,11 @@ export const config = {
     /** Days back the rollup fills when they are missing. */
     backfillDays: num('TRENDS_BACKFILL_DAYS', 15),
   },
+  /** /goldilocks: critic and audience scores paired up daily (packages/db/src/goldilocks.js). */
+  goldilocks: {
+    enabled: bool('GOLDILOCKS', true),
+    cron: opt('GOLDILOCKS_CRON', '40 9 * * *'),
+  },
   traffic: {
     /** ThreatCrush's ban-candidate feed; the token is shared with threatcrush.com. */
     feedUrl: opt('TRAFFIC_FEED_URL', 'https://threatcrush.com/api/v1/ban-candidates'),

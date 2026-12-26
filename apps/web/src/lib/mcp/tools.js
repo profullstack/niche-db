@@ -14,6 +14,11 @@ import {
 } from '@nichedb/core/tlds';
 import { CATEGORIES as TRAFFIC_CATEGORIES } from '@nichedb/core/traffic';
 import { CITIES as TRANSIT_CITIES } from '@nichedb/core/transit';
+import {
+  goldilocksReport,
+  KINDS as SCORE_KINDS,
+  SORTS as SCORE_SORTS,
+} from '@nichedb/db/goldilocks';
 import { placesSummary } from '@nichedb/db/places';
 import * as pop from '@nichedb/db/population';
 import * as profiles from '@nichedb/db/profiles';
@@ -247,6 +252,30 @@ export const TOOLS = [
       },
     },
     run: async ({ window, limit }) => trendingReport({ window, limit }),
+  },
+  {
+    name: 'goldilocks',
+    title: 'Goldilocks Score',
+    annotations: READ,
+    description:
+      'Films, TV shows and video games by Goldilocks Score: the critic score and the audience score averaged, each half naming who it is from. Look one title up with `q`, or rank them with `kind` and `sort`. `gap` is audience minus critics.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        q: str('Words in the title, e.g. inception'),
+        kind: { ...str('One kind only, e.g. film'), enum: SCORE_KINDS },
+        sort: {
+          ...str(
+            'score (best first, the default), worst, newest, audience (liked more by audiences), critics (liked more by critics) or agree (both alike), e.g. audience',
+          ),
+          enum: SCORE_SORTS,
+        },
+        limit: int('Rows to return, integer 1-200, default 50, e.g. 20'),
+        offset: int('Rows to skip, integer, default 0, e.g. 50'),
+      },
+    },
+    run: async ({ q: title, kind, sort, limit, offset }) =>
+      goldilocksReport({ q: title, kind, sort, limit, offset }),
   },
   {
     name: 'upcoming',
