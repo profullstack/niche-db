@@ -1,6 +1,7 @@
 import { config } from '@nichedb/config';
 import { geoQueryFields } from '@nichedb/core/geo';
 import { profilePath } from '@nichedb/core/profiles';
+import { goldilocksOf } from '@nichedb/db/goldilocks';
 import * as premiumDb from '@nichedb/db/premium';
 import * as profiles from '@nichedb/db/profiles';
 import * as q from '@nichedb/db/queries';
@@ -262,7 +263,8 @@ export function registerPages(app) {
       item.kind === 'scanner-stream'
         ? await q.nearbyCrime(item, { ...contextOptions, limit: 10 })
         : null;
-    const [counts, balance] = await Promise.all([
+    const [score, counts, balance] = await Promise.all([
+      goldilocksOf(item).catch(() => null),
       premiumDb.awardCounts({ targetType: 'item', targetId: id }).catch(() => []),
       user ? premiumDb.creditBalance(user.id).catch(() => 0) : Promise.resolve(0),
     ]);
@@ -274,6 +276,7 @@ export function registerPages(app) {
           <ItemPage
             user={user}
             item={item}
+            goldilocks={score}
             nearby={nearby}
             contextOptions={contextOptions}
             plan={planOf(c)}

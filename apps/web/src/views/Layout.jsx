@@ -194,6 +194,7 @@ export const Layout = (props) => (
           <a href="/sources">Sources</a>
           <a href="/feeds">Feeds</a>
           <a href="/trending">Trending</a>
+          <a href="/goldilocks">Goldilocks</a>
           <a href="/submit">Submit a feed</a>
           <a href="/vin">VIN</a>
           <a href="/isbn">ISBN</a>

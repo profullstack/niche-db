@@ -37,6 +37,8 @@ export const QUEUES = {
   traffic: 'traffic-sync',
   /** Daily: yesterday's items rolled up for /trending (missing days filled). */
   trends: 'trend-rollup',
+  /** Daily: critic and audience scores paired up for /goldilocks. */
+  goldilocks: 'goldilocks-rollup',
 };
 
 /*
@@ -93,6 +95,14 @@ export function scheduleSpecs() {
       'rollup',
     ]);
   }
+  if (config.goldilocks.enabled) {
+    specs.push([
+      queues.goldilocks,
+      'goldilocks-rollup',
+      { pattern: config.goldilocks.cron, tz: 'UTC' },
+      'rollup',
+    ]);
+  }
   if (config.traffic.feedToken) {
     specs.push([
       queues.traffic,
@@ -124,6 +134,7 @@ export async function installSchedules({ log = console.log } = {}) {
     queues.tlds,
     queues.traffic,
     queues.trends,
+    queues.goldilocks,
   ]) {
     const wanted = new Set(specs.filter(([q]) => q === queue).map(([, id]) => id));
     for (const s of await queue.getJobSchedulers()) {
