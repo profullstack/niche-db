@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { Hono } from 'hono';
-import { migratedPglite, pgliteSql } from './helpers/pglite.js';
+import { migratedPglite, pgliteSql } from '../../../../test/helpers/pglite.js';
 
 process.env.DATABASE_URL ??= 'postgres://localhost/unused';
 process.env.SITE_URL ??= 'https://nichedb.test';
 
-const g = await import('../packages/db/src/goldilocks.js');
-const { registerGoldilocks } = await import('../apps/web/src/routes/goldilocks.js');
-const { withModules, decideModules } = await import('../apps/web/src/lib/modules.js');
+const g = await import('@nichedb/db/goldilocks');
+const { registerGoldilocks } = await import('./goldilocks.js');
+const { withModules, decideModules } = await import('../lib/modules.js');
 
 const binding = (imdb, score, { n, t = '2026-01-01T00:00:00Z', rank = 'NormalRank' } = {}) => ({
   imdb: { value: imdb },
