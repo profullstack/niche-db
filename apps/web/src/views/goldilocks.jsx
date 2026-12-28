@@ -76,6 +76,121 @@ export const BadgeSnippet = ({ score, open = false }) => {
   );
 };
 
+/** The widget's size on someone else's page: one title, its numbers and the search box. */
+export const EMBED = { width: 340, height: 170 };
+
+export const embedSnippet = (site) =>
+  `<iframe src="${site}/goldilocks/embed" title="Goldilocks Score" width="${EMBED.width}" height="${EMBED.height}" loading="lazy" style="border:0;max-width:100%"></iframe>`;
+
+const EMBED_CSS = `
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b1d21;--muted:#5d636c;--line:#d9dce1;--field:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15171c;--fg:#f2f3f5;--muted:#a3a8b0;--line:#33373f;--field:#1d2026}}
+:root[data-theme=dark]{--bg:#15171c;--fg:#f2f3f5;--muted:#a3a8b0;--line:#33373f;--field:#1d2026}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+a{color:inherit}
+.w{height:100%;display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:8px}
+.h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;color:var(--muted)}
+.h a{font-weight:700;color:var(--fg);text-decoration:none}
+ol{list-style:none;margin:0;padding:0;flex:1;min-height:0}
+li{display:none}
+li.on{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+.t{font-size:16px;font-weight:650;text-decoration:none;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.t:hover{text-decoration:underline}
+.n{grid-row:span 2;background:#f0a83c;color:#1b1d21;font-weight:800;font-size:20px;padding:6px 10px;border-radius:6px;font-variant-numeric:tabular-nums}
+.d{font-size:12px;color:var(--muted)}
+.e{color:var(--muted);margin:0;flex:1}
+.f{display:flex;gap:6px;align-items:center}
+.f input{flex:1;min-width:0;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--fg)}
+button{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--fg);cursor:pointer}
+#next{padding:0 6px;font-size:12px;color:var(--muted)}
+:focus-visible{outline:2px solid #f0a83c;outline-offset:1px}
+`;
+
+/*
+ * One title at a time, the next every five seconds. It waits while the pointer
+ * or the keyboard is inside, and does not move by itself at all for a reader
+ * who asked for less motion: the button still steps through.
+ */
+const EMBED_JS = `
+(function(){var l=document.querySelectorAll('li'),b=document.getElementById('next'),i=0,held=false;
+if(l.length<2)return;b.hidden=false;
+function show(n){l[i].className='';i=(n+l.length)%l.length;l[i].className='on';b.textContent=(i+1)+' / '+l.length+' \u203a'}
+b.onclick=function(){show(i+1)};show(0);
+var w=document.querySelector('.w');
+w.onmouseenter=w.onfocusin=function(){held=true};w.onmouseleave=w.onfocusout=function(){held=false};
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(function(){if(!held)show(i+1)},5000)})();
+`;
+
+const day = (ymd) =>
+  new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+
+/** What the list is, in a few words: last week when last week was enough. */
+export const newLabel = (list) =>
+  !list.scores.length
+    ? 'Critics and audience, averaged'
+    : list.weeks === 1
+      ? `In cinemas since ${day(list.from)}`
+      : 'New in cinemas';
+
+/** /goldilocks/embed: a whole document, for an <iframe> on someone else's page. */
+export const GoldilocksEmbed = ({ list, theme }) => (
+  <html lang="en" data-theme={theme === 'dark' || theme === 'light' ? theme : undefined}>
+    <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <meta name="robots" content="noindex" />
+      <title>Goldilocks Score</title>
+      <base target="_blank" />
+      <style dangerouslySetInnerHTML={{ __html: EMBED_CSS }} />
+    </head>
+    <body>
+      <div class="w">
+        <div class="h">
+          <a href={`${config.siteUrl}/goldilocks`} rel="noopener">
+            Goldilocks Score
+          </a>
+          <span>{newLabel(list)}</span>
+        </div>
+        {list.scores.length ? (
+          <ol>
+            {list.scores.map((s, i) => (
+              <li class={i ? undefined : 'on'}>
+                <a class="t" href={`${config.siteUrl}/goldilocks/${s.id}`} rel="noopener">
+                  {s.title}
+                </a>
+                <span class="n">{s.goldilocks}%</span>
+                <span class="d">
+                  Critics {s.critic.score}% · Audience {s.audience.score}%
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p class="e">Look up a film, a show or a game.</p>
+        )}
+        <form class="f" method="get" action={`${config.siteUrl}/goldilocks`} role="search">
+          <input
+            type="search"
+            name="q"
+            required
+            placeholder="Search any title"
+            aria-label="Search a film, show or game"
+          />
+          <button type="submit">Find</button>
+          <button type="button" id="next" hidden aria-label="Next title" />
+        </form>
+      </div>
+      <script dangerouslySetInnerHTML={{ __html: EMBED_JS }} />
+    </body>
+  </html>
+);
+
 export const GoldilocksBlock = ({ score }) => (
   <section>
     <h2>
@@ -194,19 +309,40 @@ export function GoldilocksPage({ user, report }) {
         </p>
       </section>
 
-      {scores.length ? (
-        <section>
-          <h2>Badges</h2>
-          <p>
-            Every scored title has a badge you can put on your own site: the score, with the critic
-            and audience numbers beside it. Open a title for its snippet, or write the address
-            yourself: <code>/goldilocks/badge/&lt;id&gt;.svg</code>, where the id is the title's
-            IMDb id (<code>tt1375666</code>) or <code>igdb-</code> and the IGDB number for a game.
-            Here is the one for {scores[0].title}:
-          </p>
-          <BadgeSnippet score={scores[0]} open />
-        </section>
-      ) : null}
+      <section>
+        <h2>Put it on your site</h2>
+        <p>
+          Paste this and your page shows the films that opened last week with Monday's scores, one
+          after another, over a search box for everything else. Add <code>?theme=dark</code> or{' '}
+          <code>?theme=light</code> to the address to fix the colours; without it the widget follows
+          the reader's own setting.
+        </p>
+        <p>
+          <iframe
+            src="/goldilocks/embed"
+            title="Goldilocks Score"
+            width={EMBED.width}
+            height={EMBED.height}
+            loading="lazy"
+            style="border:0;max-width:100%"
+          />
+        </p>
+        <pre class="data">
+          <code>{embedSnippet(config.siteUrl)}</code>
+        </pre>
+        {scores.length ? (
+          <>
+            <p>
+              For one title, every score has a badge: the score, with the critic and audience
+              numbers beside it. Open a title for its snippet, or write the address yourself:{' '}
+              <code>/goldilocks/badge/&lt;id&gt;.svg</code>, where the id is the title's IMDb id (
+              <code>tt1375666</code>) or <code>igdb-</code> and the IGDB number for a game. Here is
+              the one for {scores[0].title}:
+            </p>
+            <BadgeSnippet score={scores[0]} open />
+          </>
+        ) : null}
+      </section>
 
       <section>
         <h2>How it is worked out</h2>

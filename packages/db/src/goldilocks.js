@@ -295,6 +295,53 @@ export async function goldilocksById(id, { db = sql } = {}) {
   return row ? scoreOut(row) : null;
 }
 
+/** 00:00 UTC on the Monday of `now`'s week: when the week before it is over. */
+export function mondayOf(now = new Date()) {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d;
+}
+
+const WEEK = 7 * 86_400_000;
+
+/**
+ * Monday's scores for what opened in cinemas the week before, most rated first.
+ *
+ * A film that opened on Friday often has no critic score on Wikidata by Monday,
+ * so when the week holds fewer than `min` scored films the window reaches back
+ * a week at a time, `weeks` at most, and `weeks` in the answer says how far it
+ * went. The opening date is the theatrical release row TMDB gave the film.
+ */
+export async function goldilocksNew({ now, weeks = 8, min = 5, limit = 10, db = sql } = {}) {
+  const to = mondayOf(now ?? new Date());
+  const from = new Date(to.getTime() - weeks * WEEK);
+  const rows = await db`
+    select g.*, min(i.published_at) as opened
+      from items i
+      join goldilocks_scores g on g.key = 'imdb:' || (i.data->>'imdbId')
+     where i.collection_id = (select id from collections where slug = 'screen')
+       and i.kind = 'release' and i.data->>'type' = 'theatrical'
+       and i.published_at >= ${from.toISOString()}::timestamptz
+       and i.published_at < ${to.toISOString()}::timestamptz
+     group by g.key`;
+  const age = (r) => Math.floor((to.getTime() - new Date(r.opened).getTime() - 1) / WEEK) + 1;
+  let back = 1;
+  while (back < weeks && rows.filter((r) => age(r) <= back).length < min) back++;
+  const scores = rows
+    .filter((r) => age(r) <= back)
+    .sort((a, b) => (b.audience_count ?? 0) - (a.audience_count ?? 0) || (a.key < b.key ? -1 : 1))
+    .slice(0, limit)
+    .map((r) => ({ ...scoreOut(r), opened: new Date(r.opened).toISOString().slice(0, 10) }));
+  return {
+    source: 'nichedb',
+    formula: '(critic + audience) / 2',
+    from: new Date(to.getTime() - back * WEEK).toISOString().slice(0, 10),
+    to: to.toISOString().slice(0, 10),
+    weeks: back,
+    scores,
+  };
+}
+
 export const SORTS = ['score', 'worst', 'audience', 'critics', 'agree', 'newest'];
 
 /**

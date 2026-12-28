@@ -216,11 +216,89 @@ describe('the rollup and the report', () => {
     const html = await (await app.request('/goldilocks?q=doomsday')).text();
     expect(html).toContain('Put this score on your site');
     expect(html).toContain(
+      '&lt;iframe src=&quot;https://nichedb.test/goldilocks/embed&quot; title=&quot;Goldilocks Score&quot; width=&quot;340&quot; height=&quot;170&quot;',
+    );
+    expect(html).toContain(
       '&lt;a href=&quot;https://nichedb.test/goldilocks/tt100&quot;&gt;&lt;img src=&quot;https://nichedb.test/goldilocks/badge/tt100.svg&quot; alt=&quot;Goldilocks Score: Avengers: Doomsday&quot; height=&quot;20&quot;&gt;&lt;/a&gt;',
     );
     expect(html).toContain(
       '[![Goldilocks Score: Avengers: Doomsday](https://nichedb.test/goldilocks/badge/tt100.svg)](https://nichedb.test/goldilocks/tt100)',
     );
+  });
+
+  test("Monday's list: last week's openings, reaching back only when the week is thin", async () => {
+    expect(g.mondayOf(new Date('2026-12-30T15:00:00Z')).toISOString()).toBe(
+      '2026-12-28T00:00:00.000Z',
+    );
+    expect(g.mondayOf(new Date('2026-12-28T00:00:00Z')).toISOString()).toBe(
+      '2026-12-28T00:00:00.000Z',
+    );
+    const [{ id: collection }] = await db`select id from collections where slug = 'screen'`;
+    const [{ id: source }] = await db`select id from sources where adapter = 'imdb-ratings'`;
+    const opening = (ext, imdbId, at, type = 'theatrical') =>
+      db`insert into items (collection_id, source_id, external_id, kind, title, published_at, data)
+         values (${collection}, ${source}, ${ext}, 'release', 'x', ${at}::timestamptz,
+                 ${JSON.stringify({ type, imdbId })}::text::jsonb)`;
+    await opening('tmdb:release:1', 'tt100', '2026-12-25T00:00:00Z');
+    await opening('tmdb:release:2', 'tt200', '2026-12-11T00:00:00Z');
+    await opening('tmdb:digital:1', 'tt200', '2026-12-26T00:00:00Z', 'digital');
+    await opening('tmdb:release:3', 'tt400', '2026-12-26T00:00:00Z'); // opened, never scored
+    await opening('tmdb:release:4', 'tt100', '2026-12-28T00:00:00Z'); // this week: not yet
+
+    const now = new Date('2026-12-29T12:00:00Z');
+    const week = await g.goldilocksNew({ db, now, min: 1 });
+    expect([week.from, week.to, week.weeks]).toEqual(['2026-12-21', '2026-12-28', 1]);
+    expect(week.scores.map((s) => [s.id, s.opened])).toEqual([['tt100', '2026-12-25']]);
+
+    const wider = await g.goldilocksNew({ db, now, min: 2 });
+    expect([wider.from, wider.weeks]).toEqual(['2026-12-07', 3]);
+    expect(wider.scores.map((s) => s.id).sort()).toEqual(['tt100', 'tt200']);
+
+    const none = await g.goldilocksNew({ db, now: new Date('2025-01-01T00:00:00Z') });
+    expect([none.weeks, none.scores]).toEqual([8, []]);
+  });
+
+  test('the widget and its JSON', async () => {
+    const app = new Hono();
+    let reads = 0;
+    const now = new Date('2026-12-29T12:00:00Z');
+    registerGoldilocks(app, {
+      report: (o) => g.goldilocksReport({ ...o, db }),
+      latest: () => {
+        reads++;
+        return g.goldilocksNew({ db, now, min: 2 });
+      },
+    });
+    const res = await app.request('/goldilocks/embed?theme=dark');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-frame-options')).toBeNull();
+    const html = await res.text();
+    expect(html).toStartWith('<!doctype html><html lang="en" data-theme="dark">');
+    expect(html).toContain('New in cinemas');
+    expect(html).toContain('href="https://nichedb.test/goldilocks/tt100"');
+    expect(html).toContain('Avengers: Doomsday');
+    expect(html).toContain('action="https://nichedb.test/goldilocks"');
+    expect(html).toContain('name="q"');
+    expect(html).toContain('<base target="_blank"');
+    expect(html.match(/<li/g)).toHaveLength(2);
+    expect(html.match(/<li class="on"/g)).toHaveLength(1);
+
+    const body = await (await app.request('/api/v1/goldilocks/new')).json();
+    expect(body.weeks).toBe(3);
+    expect(body.scores[0].badge).toContain('/goldilocks/badge/tt');
+    expect(reads).toBe(1);
+
+    // Nothing opened, or the read failed: still a search box, never an error page.
+    for (const latest of [
+      () => g.goldilocksNew({ db, now: new Date('2025-01-01T00:00:00Z') }),
+      () => Promise.reject(new Error('down')),
+    ]) {
+      const bare = new Hono();
+      registerGoldilocks(bare, { latest });
+      const empty = await (await bare.request('/goldilocks/embed')).text();
+      expect(empty).toContain('name="q"');
+      expect(empty).not.toContain('<li');
+    }
   });
 
   test('a title cannot write markup into its own snippet', async () => {
