@@ -7,6 +7,8 @@ process.env.SITE_URL ??= 'https://nichedb.test';
 
 const g = await import('@nichedb/db/goldilocks');
 const { registerGoldilocks } = await import('./goldilocks.js');
+// CI sets SITE_URL itself, so what a page links to is asked of the config and never assumed.
+const SITE = (await import('@nichedb/config')).config.siteUrl;
 const { withModules, decideModules } = await import('../lib/modules.js');
 
 const binding = (imdb, score, { n, t = '2026-01-01T00:00:00Z', rank = 'NormalRank' } = {}) => ({
@@ -216,13 +218,13 @@ describe('the rollup and the report', () => {
     const html = await (await app.request('/goldilocks?q=doomsday')).text();
     expect(html).toContain('Put this score on your site');
     expect(html).toContain(
-      '&lt;iframe src=&quot;https://nichedb.test/goldilocks/embed&quot; title=&quot;Goldilocks Score&quot; width=&quot;340&quot; height=&quot;170&quot;',
+      `&lt;iframe src=&quot;${SITE}/goldilocks/embed&quot; title=&quot;Goldilocks Score&quot; width=&quot;340&quot; height=&quot;170&quot;`,
     );
     expect(html).toContain(
-      '&lt;a href=&quot;https://nichedb.test/goldilocks/tt100&quot;&gt;&lt;img src=&quot;https://nichedb.test/goldilocks/badge/tt100.svg&quot; alt=&quot;Goldilocks Score: Avengers: Doomsday&quot; height=&quot;20&quot;&gt;&lt;/a&gt;',
+      `&lt;a href=&quot;${SITE}/goldilocks/tt100&quot;&gt;&lt;img src=&quot;${SITE}/goldilocks/badge/tt100.svg&quot; alt=&quot;Goldilocks Score: Avengers: Doomsday&quot; height=&quot;20&quot;&gt;&lt;/a&gt;`,
     );
     expect(html).toContain(
-      '[![Goldilocks Score: Avengers: Doomsday](https://nichedb.test/goldilocks/badge/tt100.svg)](https://nichedb.test/goldilocks/tt100)',
+      `[![Goldilocks Score: Avengers: Doomsday](${SITE}/goldilocks/badge/tt100.svg)](${SITE}/goldilocks/tt100)`,
     );
   });
 
@@ -275,9 +277,9 @@ describe('the rollup and the report', () => {
     const html = await res.text();
     expect(html).toStartWith('<!doctype html><html lang="en" data-theme="dark">');
     expect(html).toContain('New in cinemas');
-    expect(html).toContain('href="https://nichedb.test/goldilocks/tt100"');
+    expect(html).toContain(`href="${SITE}/goldilocks/tt100"`);
     expect(html).toContain('Avengers: Doomsday');
-    expect(html).toContain('action="https://nichedb.test/goldilocks"');
+    expect(html).toContain(`action="${SITE}/goldilocks"`);
     expect(html).toContain('name="q"');
     expect(html).toContain('<base target="_blank"');
     expect(html.match(/<li/g)).toHaveLength(2);
