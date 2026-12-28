@@ -223,3 +223,40 @@ describe('profiles: Emoji, Pronouns and Web', () => {
     expect(text).toContain('Saved: https://x/c/profiles/grace');
   });
 });
+
+describe('goldilocks --badge', () => {
+  test('prints the snippet for each title, wherever the flag sits', async () => {
+    const urls = [];
+    const fetchImpl = async (url) => {
+      urls.push(String(url));
+      return Response.json({
+        scores: [
+          {
+            id: 'tt100',
+            title: 'Tom & "Jerry"',
+            goldilocks: 59.5,
+            critic: { score: 39 },
+            audience: { score: 80 },
+            badge: 'https://x/goldilocks/badge/tt100.svg',
+          },
+        ],
+      });
+    };
+    const chunks = [];
+    const orig = process.stdout.write;
+    process.stdout.write = (s) => {
+      chunks.push(String(s));
+      return true;
+    };
+    try {
+      const argv = ['goldilocks', '--badge', 'tom', '--api', 'https://x'];
+      expect(await run(argv, { fetchImpl })).toBe(0);
+    } finally {
+      process.stdout.write = orig;
+    }
+    expect(urls[0]).toBe('https://x/api/v1/goldilocks?q=tom');
+    expect(chunks.join('').trim()).toBe(
+      '<a href="https://x/goldilocks/tt100"><img src="https://x/goldilocks/badge/tt100.svg" alt="Goldilocks Score: Tom &#38; &#34;Jerry&#34;" height="20"></a>',
+    );
+  });
+});

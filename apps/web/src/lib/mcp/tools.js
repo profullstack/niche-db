@@ -258,7 +258,7 @@ export const TOOLS = [
     title: 'Goldilocks Score',
     annotations: READ,
     description:
-      'Films, TV shows and video games by Goldilocks Score: the critic score and the audience score averaged, each half naming who it is from. Look one title up with `q`, or rank them with `kind` and `sort`. `gap` is audience minus critics.',
+      'Films, TV shows and video games by Goldilocks Score: the critic score and the audience score averaged, each half naming who it is from. Look one title up with `q`, or rank them with `kind` and `sort`. `gap` is audience minus critics. `id` names the title in its embeddable badge, /goldilocks/badge/<id>.svg.',
     inputSchema: {
       type: 'object',
       properties: {

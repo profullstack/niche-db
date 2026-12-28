@@ -232,8 +232,26 @@ export async function rollupGoldilocks({ db = sql, fetch, log } = {}) {
   return { ...games, ...screen };
 }
 
+/**
+ * The name a score goes by in a URL: `tt1375666` for a film or a show, `igdb-119133`
+ * for a game. It is the row's key, so it outlives the item row it points at.
+ */
+export const publicId = (key) =>
+  String(key)
+    .replace(/^imdb:/, '')
+    .replace(/^igdb:/, 'igdb-');
+
+/** The key behind a public id, or null when it is not one. */
+export function keyOfPublicId(id) {
+  const s = String(id ?? '');
+  if (/^tt\d{1,12}$/.test(s)) return `imdb:${s}`;
+  const m = s.match(/^igdb-(\d{1,12})$/);
+  return m ? `igdb:${m[1]}` : null;
+}
+
 /** What a reader sees: one shape for the page, the API, the MCP tool and the CLI. */
 export const scoreOut = (r) => ({
+  id: publicId(r.key),
   title: r.title,
   kind: r.kind,
   year: r.year,
@@ -267,6 +285,61 @@ export async function goldilocksOf(item, { db = sql } = {}) {
   if (!key) return null;
   const [row] = await db`select * from goldilocks_scores where key = ${key}`;
   return row ? scoreOut(row) : null;
+}
+
+/** The score filed under a public id, or null: what a badge on someone else's page asks for. */
+export async function goldilocksById(id, { db = sql } = {}) {
+  const key = keyOfPublicId(id);
+  if (!key) return null;
+  const [row] = await db`select * from goldilocks_scores where key = ${key}`;
+  return row ? scoreOut(row) : null;
+}
+
+/** 00:00 UTC on the Monday of `now`'s week: when the week before it is over. */
+export function mondayOf(now = new Date()) {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d;
+}
+
+const WEEK = 7 * 86_400_000;
+
+/**
+ * Monday's scores for what opened in cinemas the week before, most rated first.
+ *
+ * A film that opened on Friday often has no critic score on Wikidata by Monday,
+ * so when the week holds fewer than `min` scored films the window reaches back
+ * a week at a time, `weeks` at most, and `weeks` in the answer says how far it
+ * went. The opening date is the theatrical release row TMDB gave the film.
+ */
+export async function goldilocksNew({ now, weeks = 8, min = 5, limit = 10, db = sql } = {}) {
+  const to = mondayOf(now ?? new Date());
+  const from = new Date(to.getTime() - weeks * WEEK);
+  const rows = await db`
+    select g.*, min(i.published_at) as opened
+      from items i
+      join goldilocks_scores g on g.key = 'imdb:' || (i.data->>'imdbId')
+     where i.collection_id = (select id from collections where slug = 'screen')
+       and i.kind = 'release' and i.data->>'type' = 'theatrical'
+       and i.published_at >= ${from.toISOString()}::timestamptz
+       and i.published_at < ${to.toISOString()}::timestamptz
+     group by g.key`;
+  const age = (r) => Math.floor((to.getTime() - new Date(r.opened).getTime() - 1) / WEEK) + 1;
+  let back = 1;
+  while (back < weeks && rows.filter((r) => age(r) <= back).length < min) back++;
+  const scores = rows
+    .filter((r) => age(r) <= back)
+    .sort((a, b) => (b.audience_count ?? 0) - (a.audience_count ?? 0) || (a.key < b.key ? -1 : 1))
+    .slice(0, limit)
+    .map((r) => ({ ...scoreOut(r), opened: new Date(r.opened).toISOString().slice(0, 10) }));
+  return {
+    source: 'nichedb',
+    formula: '(critic + audience) / 2',
+    from: new Date(to.getTime() - back * WEEK).toISOString().slice(0, 10),
+    to: to.toISOString().slice(0, 10),
+    weeks: back,
+    scores,
+  };
 }
 
 export const SORTS = ['score', 'worst', 'audience', 'critics', 'agree', 'newest'];
