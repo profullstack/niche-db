@@ -1,3 +1,5 @@
+import { config } from '@nichedb/config';
+import { badgeLabel, badgePath, badgeSnippet } from '../lib/goldilocks-badge.js';
 import { Num, Relative } from './components.jsx';
 import { Layout } from './Layout.jsx';
 
@@ -47,6 +49,33 @@ const Choices = ({ options, current, href }) => (
   </p>
 );
 
+/** The badge for one title and the snippet that puts it on someone else's page. */
+export const BadgeSnippet = ({ score, open = false }) => {
+  const snippet = badgeSnippet(score, { site: config.siteUrl });
+  return (
+    <details class="panel" open={open}>
+      <summary>Put this score on your site</summary>
+      <p>
+        <img src={badgePath(score.id)} alt={badgeLabel(score)} height="20" />
+      </p>
+      <p class="small muted">
+        Paste this where the badge should show. It follows the score, so there is nothing to keep up
+        to date.
+      </p>
+      <pre class="data">
+        <code>{snippet.html}</code>
+      </pre>
+      <p class="small muted">Markdown, for a README or a forum post:</p>
+      <pre class="data">
+        <code>{snippet.markdown}</code>
+      </pre>
+      <p class="small muted">
+        For the score without the two halves, end the image address with <code>?style=score</code>.
+      </p>
+    </details>
+  );
+};
+
 export const GoldilocksBlock = ({ score }) => (
   <section>
     <h2>
@@ -72,6 +101,7 @@ export const GoldilocksBlock = ({ score }) => (
       ) : null}
       .
     </p>
+    <BadgeSnippet score={score} />
   </section>
 );
 
@@ -163,6 +193,20 @@ export function GoldilocksPage({ user, report }) {
           ) : null}
         </p>
       </section>
+
+      {scores.length ? (
+        <section>
+          <h2>Badges</h2>
+          <p>
+            Every scored title has a badge you can put on your own site: the score, with the critic
+            and audience numbers beside it. Open a title for its snippet, or write the address
+            yourself: <code>/goldilocks/badge/&lt;id&gt;.svg</code>, where the id is the title's
+            IMDb id (<code>tt1375666</code>) or <code>igdb-</code> and the IGDB number for a game.
+            Here is the one for {scores[0].title}:
+          </p>
+          <BadgeSnippet score={scores[0]} open />
+        </section>
+      ) : null}
 
       <section>
         <h2>How it is worked out</h2>

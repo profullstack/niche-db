@@ -160,5 +160,79 @@ describe('the rollup and the report', () => {
     const body = await (await app.request('/api/v1/goldilocks?q=elden')).json();
     expect(body.scores[0].goldilocks).toBe(95);
     expect(body.scores[0].page).toContain('/i/');
+    expect(body.scores[0].id).toBe('igdb-7');
+    expect(body.scores[0].badge).toEndWith('/goldilocks/badge/igdb-7.svg');
+  });
+
+  test('a public id is the key, and nothing else is one', () => {
+    expect(g.publicId('imdb:tt100')).toBe('tt100');
+    expect(g.publicId('igdb:7')).toBe('igdb-7');
+    expect(g.keyOfPublicId('tt100')).toBe('imdb:tt100');
+    expect(g.keyOfPublicId('igdb-7')).toBe('igdb:7');
+    for (const bad of ['', '7', 'tt', 'igdb-', 'imdb:tt100', "tt1' or 1=1", undefined])
+      expect(g.keyOfPublicId(bad)).toBeNull();
+  });
+
+  test('the badge, its link and the snippet on the page', async () => {
+    const app = new Hono();
+    app.use('*', async (c, next) => {
+      c.set('user', null);
+      await withModules(decideModules({ plan: 'free', paid: false }), next);
+    });
+    registerGoldilocks(app, {
+      report: (o) => g.goldilocksReport({ ...o, db }),
+      byId: (id) => g.goldilocksById(id, { db }),
+    });
+
+    const res = await app.request('/goldilocks/badge/tt200.svg');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('image/svg+xml');
+    expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    expect(res.headers.get('cache-control')).toContain('max-age=3600');
+    const svg = await res.text();
+    expect(svg).toStartWith('<svg xmlns="http://www.w3.org/2000/svg"');
+    expect(svg).toContain('>74.5%<');
+    expect(svg).toContain('critics 75% · audience 74%');
+    expect(svg).toContain('aria-label="Goldilocks Score 74.5%: critics 75%, audience 74%"');
+    expect(svg).not.toContain('<script');
+
+    const short = await (await app.request('/goldilocks/badge/igdb-7.svg?style=score')).text();
+    expect(short).toContain('>95%<');
+    expect(short).not.toContain('· audience');
+
+    // No score is still an image, so the page it is on shows words and not a broken picture.
+    for (const path of ['/goldilocks/badge/tt400.svg', '/goldilocks/badge/nonsense.svg']) {
+      const none = await app.request(path);
+      expect(none.status).toBe(404);
+      expect(none.headers.get('content-type')).toContain('image/svg+xml');
+      expect(await none.text()).toContain('no score');
+    }
+
+    const hop = await app.request('/goldilocks/tt100');
+    expect(hop.status).toBe(302);
+    expect(hop.headers.get('location')).toMatch(/^\/i\/\d+$/);
+    expect((await app.request('/goldilocks/tt400')).status).toBe(404);
+
+    const html = await (await app.request('/goldilocks?q=doomsday')).text();
+    expect(html).toContain('Put this score on your site');
+    expect(html).toContain(
+      '&lt;a href=&quot;https://nichedb.test/goldilocks/tt100&quot;&gt;&lt;img src=&quot;https://nichedb.test/goldilocks/badge/tt100.svg&quot; alt=&quot;Goldilocks Score: Avengers: Doomsday&quot; height=&quot;20&quot;&gt;&lt;/a&gt;',
+    );
+    expect(html).toContain(
+      '[![Goldilocks Score: Avengers: Doomsday](https://nichedb.test/goldilocks/badge/tt100.svg)](https://nichedb.test/goldilocks/tt100)',
+    );
+  });
+
+  test('a title cannot write markup into its own snippet', async () => {
+    const { badgeSnippet, badgeSvg } = await import('../lib/goldilocks-badge.js');
+    const score = {
+      ...(await g.goldilocksById('tt100', { db })),
+      title: '"><script>x</script> [a](b)',
+    };
+    const snippet = badgeSnippet(score, { site: 'https://nichedb.test' });
+    expect(snippet.html).not.toContain('<script>');
+    expect(snippet.html).not.toContain('alt=""');
+    expect(snippet.markdown).toContain('\\[a\\](b)');
+    expect(badgeSvg(score)).not.toContain('<script');
   });
 });

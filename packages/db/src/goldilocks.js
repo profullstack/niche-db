@@ -232,8 +232,26 @@ export async function rollupGoldilocks({ db = sql, fetch, log } = {}) {
   return { ...games, ...screen };
 }
 
+/**
+ * The name a score goes by in a URL: `tt1375666` for a film or a show, `igdb-119133`
+ * for a game. It is the row's key, so it outlives the item row it points at.
+ */
+export const publicId = (key) =>
+  String(key)
+    .replace(/^imdb:/, '')
+    .replace(/^igdb:/, 'igdb-');
+
+/** The key behind a public id, or null when it is not one. */
+export function keyOfPublicId(id) {
+  const s = String(id ?? '');
+  if (/^tt\d{1,12}$/.test(s)) return `imdb:${s}`;
+  const m = s.match(/^igdb-(\d{1,12})$/);
+  return m ? `igdb:${m[1]}` : null;
+}
+
 /** What a reader sees: one shape for the page, the API, the MCP tool and the CLI. */
 export const scoreOut = (r) => ({
+  id: publicId(r.key),
   title: r.title,
   kind: r.kind,
   year: r.year,
@@ -264,6 +282,14 @@ export function keyOf(item) {
 /** The score of one item, or null when it has none. */
 export async function goldilocksOf(item, { db = sql } = {}) {
   const key = keyOf(item);
+  if (!key) return null;
+  const [row] = await db`select * from goldilocks_scores where key = ${key}`;
+  return row ? scoreOut(row) : null;
+}
+
+/** The score filed under a public id, or null: what a badge on someone else's page asks for. */
+export async function goldilocksById(id, { db = sql } = {}) {
+  const key = keyOfPublicId(id);
   if (!key) return null;
   const [row] = await db`select * from goldilocks_scores where key = ${key}`;
   return row ? scoreOut(row) : null;

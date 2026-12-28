@@ -48,6 +48,11 @@ function throttleFor(gateway) {
          */
         { path: '/mcp', limit: 600 },
         /*
+         * A badge is asked for by other sites' pages, and by the image proxies
+         * in front of them, which arrive as one caller for a whole audience.
+         */
+        { path: '/goldilocks/badge/', limit: 600 },
+        /*
          * The TLD and feed listings are what the residential swarm walks,
          * one faceted URL after another. A person paging through them reads
          * a handful a minute; thirty is plenty and a third of the default.
