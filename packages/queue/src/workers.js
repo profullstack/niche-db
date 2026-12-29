@@ -13,6 +13,7 @@ import { buildBigIndexesOnce } from '@nichedb/db/build-indexes';
 import { cleanGinPendingLists } from '@nichedb/db/gin-maintenance';
 import { rollupGoldilocks } from '@nichedb/db/goldilocks';
 import * as q from '@nichedb/db/queries';
+import { readRtBatch, seedRtTitles } from '@nichedb/db/rt-scores';
 import { rollupTrendDays } from '@nichedb/db/trends';
 import { sendEmail, sendPush } from '@nichedb/notify';
 import { emitFeedItems, emitFollowItems, hooks, wants } from '@nichedb/notify/webhooks';
@@ -223,6 +224,18 @@ export function startWorkers() {
         concurrency: 1,
         lockDuration: 60 * 60_000,
       }),
+    );
+  if (config.rtScores.enabled)
+    workers.push(
+      // One at a time: a batch is a slow walk of one site, and two would halve the pause between pages.
+      new Worker(
+        QUEUES.rt,
+        async (job) =>
+          job.name === 'seed'
+            ? seedRtTitles({ log })
+            : readRtBatch({ limit: config.rtScores.batch, gapMs: config.rtScores.gapMs, log }),
+        { connection, streams, concurrency: 1, lockDuration: 30 * 60_000 },
+      ),
     );
   if (config.traffic.feedToken)
     workers.push(

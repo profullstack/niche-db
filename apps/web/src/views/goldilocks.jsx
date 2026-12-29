@@ -65,7 +65,12 @@ const criticsOf = (s) => (s.critics?.length ? s.critics : [s.critic]);
 
 /** Whose the two numbers in a row are: "Critics: Tomatometer, Jul 2026 · Audience: IMDb". */
 export const fromLine = (s) =>
-  `Critics: ${[shortBy(s.critic), monthOf(s.critic.as_of)].filter(Boolean).join(', ')} · Audience: ${shortBy(s.audience)}`;
+  `Critics: ${[shortBy(s.critic), monthOf(s.critic.as_of)].filter(Boolean).join(', ')} · Audience: ${shortBy(s.audience)}${
+    // A film or a show is meant to be both Rotten Tomatoes numbers: say when it is not yet.
+    s.kind !== 'game' && s.audience.source === 'imdb'
+      ? ' (Rotten Tomatoes audience score not read yet)'
+      : ''
+  }`;
 
 /**
  * Where a number is from, in one line: who made it, how many opinions, the day
@@ -428,15 +433,19 @@ export function GoldilocksPage({ user, report }) {
         </p>
         <ul>
           <li>
-            Film and TV critics: the Rotten Tomatoes Tomatometer; where there is none, the
-            Metacritic Metascore; where there is neither, the Rotten Tomatoes average critic rating.
-            All three as recorded on <a href="https://www.wikidata.org/">Wikidata</a> (CC0).
+            Films and TV: Rotten Tomatoes only. Critics is the Tomatometer, the share of critics'
+            reviews that were positive. Audience is the Popcornmeter, the share of audience ratings
+            that were positive. Both are the numbers on the title's page at{' '}
+            <a href="https://www.rottentomatoes.com/" rel="noopener nofollow">
+              rottentomatoes.com
+            </a>
+            , and the score is their average. A title with only one of the two there has no score.
           </li>
           <li>
-            Film and TV audience: the IMDb user rating out of 100, or the Rotten Tomatoes
-            Popcornmeter for the few titles Wikidata has it for. An average rating is not the same
-            measure as the share of people who liked something, so a score here can differ from one
-            made of two Rotten Tomatoes numbers.
+            A film or show whose Rotten Tomatoes page has not been read yet stands on what is to
+            hand: the Tomatometer as <a href="https://www.wikidata.org/">Wikidata</a> records it,
+            which can be months old, and the IMDb user rating for the audience. The line under its
+            title says so, and it changes to the two Rotten Tomatoes numbers once the page is read.
           </li>
           <li>
             Games: critic and user ratings from <a href="https://www.igdb.com/">IGDB.com</a>. A game
@@ -445,23 +454,17 @@ export function GoldilocksPage({ user, report }) {
         </ul>
         <h3>Where each number is from</h3>
         <p>
-          Under every title is the source of each of its two numbers, and for the critic score the
-          month the source dates it. Each score is shown on its source's own scale: a Tomatometer is
-          the share of reviews that were positive, the Rotten Tomatoes average critic rating is out
-          of 10, a Metascore out of 100, IMDb out of 10. The Critics and Audience columns give the
-          two numbers the score is made of, both out of 100 so they can be averaged. Rotten Tomatoes
-          does not allow a program to read its pages, so its numbers here are the ones Wikidata
-          records. For a new film that can be months behind rottentomatoes.com: the date says how
-          far.
+          Under every title is the source of each of its two numbers and the month the critic score
+          was read. Open a title for the review and rating counts and the exact date, or read the
+          JSON, where <code>source</code>, <code>via</code> and <code>as_of</code> say the same for
+          every score.
         </p>
         <p>
-          A title also lists every other critic score that is free to use, five at most. They are
-          shown beside the score, not averaged into it. For films and TV: the Tomatometer, the
-          Metascore, the Rotten Tomatoes average critic rating, the Lexicon of International Films
-          and AllMovie. For games: IGDB critics, the OpenCritic Top Critic Average, the Metascore
-          (the platform with the most reviews), CriticDB and OpenCritic Critics Recommend. Open a
-          title for each one's review count and date, or read <code>critics</code> in the JSON,
-          where <code>source</code>, <code>via</code> and <code>as_of</code> say the same.
+          A game also lists every other critic score that is free to use, five at most: IGDB
+          critics, the OpenCritic Top Critic Average, the Metascore (the platform with the most
+          reviews), CriticDB and OpenCritic Critics Recommend. They are shown beside the score, not
+          averaged into it, each on its source's own scale: a Metascore is out of 100, a share of
+          recommending critics is a percentage.
         </p>
         <p class="stats">
           {report.updated_at ? (

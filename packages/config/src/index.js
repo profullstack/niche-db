@@ -411,6 +411,21 @@ export const config = {
     enabled: bool('GOLDILOCKS', true),
     cron: opt('GOLDILOCKS_CRON', '40 9 * * *'),
   },
+  /**
+   * Rotten Tomatoes scores for /goldilocks, read from each title's own page
+   * there (packages/db/src/rt-scores.js). Its terms do not permit automated
+   * reading: RT_SCORES=false stops it, and the scores fall back to Wikidata's
+   * and IMDb's.
+   */
+  rtScores: {
+    enabled: bool('RT_SCORES', true),
+    /** Which titles have a page: Wikidata's ids, listed before the daily rollup. */
+    seedCron: opt('RT_SCORES_SEED_CRON', '10 9 * * *'),
+    /** A batch this often, of this many pages, this far apart: 720 pages an hour. */
+    everySeconds: num('RT_SCORES_EVERY_SECONDS', 600),
+    batch: num('RT_SCORES_BATCH', 120),
+    gapMs: num('RT_SCORES_GAP_MS', 3000),
+  },
   traffic: {
     /** ThreatCrush's ban-candidate feed; the token is shared with threatcrush.com. */
     feedUrl: opt('TRAFFIC_FEED_URL', 'https://threatcrush.com/api/v1/ban-candidates'),

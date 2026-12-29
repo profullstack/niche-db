@@ -97,6 +97,7 @@ const wikidata = (extra = {}) => {
     [g.METHODS.tomatometer]: [
       ...pad,
       binding('tt100', '39%', { n: 300 }),
+      binding('tt200', '75%'),
       binding('tt300', '0%', { n: 40 }),
       binding('tt400', '90%'),
     ],
@@ -106,9 +107,6 @@ const wikidata = (extra = {}) => {
       binding('tt200', '75/100'),
     ],
     [g.METHODS.popcornmeter]: [binding('tt100', '80%')],
-    [g.METHODS['rt-average']]: [binding('tt100', '4.6/10'), binding('tt500', '7/10')],
-    [g.REVIEWERS.lexicon]: [binding('tt100', '2,5/5', { t: '' })],
-    [g.REVIEWERS.allmovie]: [binding('tt100', '3/5', { t: '' })],
     [g.METHODS['opencritic-top']]: [
       binding('elden-ring', '95/100', { n: 120 }),
       binding('no-critics', '81/100', { n: 30 }),
@@ -161,7 +159,11 @@ describe('the rollup and the report', () => {
   });
 
   test('pairs what has both halves, and leaves out what has one', async () => {
-    expect(await g.rollupGoldilocks({ db, fetch: wikidata() })).toEqual({ games: 1, screen: 3 });
+    expect(await g.rollupGoldilocks({ db, fetch: wikidata() })).toEqual({
+      games: 1,
+      screen: 3,
+      rotten_tomatoes_only: 0,
+    });
     const r = await g.goldilocksReport({ db });
     expect(r.scores.map((s) => [s.title, s.kind, s.goldilocks])).toEqual([
       ['Elden Ring', 'game', 95],
@@ -181,7 +183,8 @@ describe('the rollup and the report', () => {
     });
     expect(doomsday.audience.by).toBe(g.LABELS.popcornmeter);
     expect(doomsday.gap).toBe(41);
-    expect(r.scores[1].critic.by).toBe(g.LABELS.metascore);
+    // A film or a show is scored on Rotten Tomatoes' numbers only: its Metascore is not used.
+    expect(r.scores[1].critic.by).toBe(g.LABELS.tomatometer);
     expect(r.scores[1].audience.by).toBe(g.LABELS.imdb);
     expect(r.scores[1].audience).toMatchObject({
       source: 'imdb',
@@ -191,30 +194,17 @@ describe('the rollup and the report', () => {
     });
   });
 
-  test('every free critic score a title has, the one in the score first, five at most', async () => {
+  test('a film has its Rotten Tomatoes numbers and no others; a game has every free critic score', async () => {
     const r = await g.goldilocksReport({ db });
     const doomsday = r.scores.find((s) => s.id === 'tt100');
-    expect(doomsday.critics[0]).toEqual(doomsday.critic);
-    expect(doomsday.critics.map((c) => [c.source, c.score, c.reviews, c.as_of])).toEqual([
-      ['tomatometer', 39, 300, '2026-01-01'],
-      ['metascore', 38, 60, '2026-12-20'],
-      ['rt-average', 46, null, '2026-01-01'],
-      ['lexicon', 50, null, null],
-      ['allmovie', 60, null, null],
-    ]);
-    expect(doomsday.critics.every((c) => c.via === 'Wikidata')).toBe(true);
-    expect(doomsday.critics.map((c) => c.display)).toEqual([
+    expect(doomsday.critics).toEqual([doomsday.critic]);
+    expect([doomsday.critic.source, doomsday.critic.display, doomsday.audience.display]).toEqual([
+      'tomatometer',
       '39%',
-      '38/100',
-      '4.6/10',
-      '2.5/5',
-      '3/5',
+      '80%',
     ]);
-    expect(doomsday.audience.display).toBe('80%');
-    expect(doomsday.critics[3].by).toBe('Lexicon of International Films');
-    // The others are shown beside the score and never averaged into it.
     expect(doomsday.goldilocks).toBe(59.5);
-    // One publication's rating, or a title in no ratings row, scores nothing.
+    // A Metascore alone scores nothing.
     expect(r.scores.some((s) => s.id === 'tt500')).toBe(false);
 
     const elden = r.scores.find((s) => s.id === 'igdb-7');
@@ -259,7 +249,10 @@ describe('the rollup and the report', () => {
     const pad = Array.from({ length: g.MIN_ANSWER }, (_, i) => binding(`tt9${i}`, '50%'));
     await g.rollupScreen({ db, fetch: wikidata({ [g.METHODS.tomatometer]: pad }) });
     const left = (await g.goldilocksReport({ db })).scores.map((s) => s.title);
-    expect(left).toEqual(['Elden Ring', '100% Show', 'Avengers: Doomsday']);
+    // Their Tomatometers are gone and a Metascore does not stand in for one.
+    expect(left).toEqual(['Elden Ring']);
+    await g.rollupScreen({ db, fetch: wikidata() });
+    expect((await g.goldilocksReport({ db })).total).toBe(4);
   });
 
   test('the page and the JSON', async () => {
@@ -332,15 +325,21 @@ describe('the rollup and the report', () => {
     const html = await (await app.request('/goldilocks?q=doomsday')).text();
     expect(html).toContain('Put this score on your site');
     // Every number names its source where a reader can see it, and a critic score its month.
-    // The test before this one took the film's Tomatometer away, so its Metascore leads.
-    expect(html).toContain('Critics: Metascore, Dec 2026 · Audience: Popcornmeter');
+    expect(html).toContain('Critics: Tomatometer, Jan 2026 · Audience: Popcornmeter');
     // On a row of its own across the table, so it wraps at full width on a phone.
     expect(html).toContain('<tr class="from"><td colspan="4" class="small muted">');
-    // Each on its source's own scale: an average rating is not a share of good reviews.
-    expect(html).toContain('Other critics: RT average 4.6/10 · Lexicon 2.5/5 · AllMovie 3/5');
     expect(html).toContain(
-      'title="Metacritic Metascore, 60 reviews, as of Dec 20, 2026, via Wikidata"',
+      'title="Rotten Tomatoes Tomatometer, 300 reviews, as of Jan 1, 2026, via Wikidata"',
     );
+    // A film lists no other critics: Rotten Tomatoes only.
+    expect(html).not.toContain('Other critics:');
+    const games = await (await app.request('/goldilocks?kind=game')).text();
+    expect(games).toContain(
+      'Other critics: OpenCritic 95/100 · Metascore 96/100 · CriticDB 93/100 · OpenCritic recommend 98%',
+    );
+    // A show still on its IMDb rating says the Rotten Tomatoes number is not in yet.
+    const shows = await (await app.request('/goldilocks?kind=tv')).text();
+    expect(shows).toContain('Audience: IMDb (Rotten Tomatoes audience score not read yet)');
     expect(html).toContain(
       `&lt;iframe src=&quot;${SITE}/goldilocks/embed&quot; title=&quot;Goldilocks Score&quot; width=&quot;340&quot; height=&quot;170&quot;`,
     );
@@ -358,14 +357,9 @@ describe('the rollup and the report', () => {
     const score = await g.goldilocksById('tt100', { db });
     const html = await render(<GoldilocksBlock score={score} />);
     expect(html).toContain(
-      'Critics: 38/100, Metacritic Metascore, 60 reviews, as of Dec 20, 2026, via Wikidata. Used in the score.',
+      'Critics: 39%, Rotten Tomatoes Tomatometer, 300 reviews, as of Jan 1, 2026, via Wikidata. Used in the score.',
     );
-    expect(html).toContain(
-      'Critics: 4.6/10 (46%), Rotten Tomatoes average critic rating, as of Jan 1, 2026, via Wikidata.</li>',
-    );
-    expect(html).toContain(
-      'Critics: 2.5/5 (50%), Lexicon of International Films, via Wikidata.</li>',
-    );
+    expect(html.match(/<li>Critics:/g)).toHaveLength(1);
     expect(html).toContain('Audience: 80%, Rotten Tomatoes Popcornmeter, via Wikidata.');
     expect(html.match(/Used in the score/g)).toHaveLength(2);
   });
