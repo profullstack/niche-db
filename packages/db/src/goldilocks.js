@@ -1,5 +1,6 @@
 import { sql } from './index.js';
 import { pgArray } from './queries.js';
+import { rtScoresByImdb } from './rt-scores.js';
 
 /**
  * The Goldilocks Score: the critic score and the audience score of a film, a
@@ -7,21 +8,22 @@ import { pgArray } from './queries.js';
  *
  * Where each half comes from:
  *
- *   - Film and TV critics: Wikidata's review scores (P444, CC0). The
- *     Tomatometer, or the Metascore where there is no Tomatometer, or the
- *     Rotten Tomatoes average critic rating where there is neither.
- *   - Film and TV audience: the Rotten Tomatoes Popcornmeter where Wikidata has
- *     it (a handful of titles), else the IMDb rating already on the title's row
- *     in `screen`, times ten.
+ *   - Film and TV: Rotten Tomatoes and nothing else. The critic half is the
+ *     Tomatometer and the audience half the Popcornmeter, both read from the
+ *     title's own page on rottentomatoes.com (rt-scores.js). A title whose page
+ *     has been read and has only one of the two gets no score.
+ *   - Until a title's page has been read: the Tomatometer as Wikidata records
+ *     it (it can be months old, hence `as_of`), and for the audience the
+ *     Popcornmeter where Wikidata has it, else the IMDb rating times ten. Each
+ *     half says where it was read (`via`), so a score that is not yet all
+ *     Rotten Tomatoes says so.
  *   - Games: IGDB's critic and user ratings, both on the game's own row. A game
  *     IGDB has no critics for is led by its OpenCritic, Metacritic or CriticDB
- *     score on Wikidata.
+ *     score on Wikidata. A game carries every free critic score it has, five at
+ *     most (`critics`): the one the number is made of first, then the rest.
  *
- * A title carries every free critic score it has, five at most (`critics`): the
- * one the number is made of first, then the rest, each naming who it is by,
- * where it was read (`via`) and the day its source dates it (`as_of`). Rotten
- * Tomatoes forbids automated reading of its own pages, so its numbers are the
- * ones Wikidata records, and they can be months old: hence the date.
+ * `score` is out of 100 for the arithmetic; `display` is the number on its
+ * source's own scale ("5.1/10"), which is what a reader is shown.
  *
  * A work with only one half gets no score. Nothing is estimated, and every row
  * names who each half is from, because 80% of an audience liking a film and an
@@ -38,7 +40,6 @@ export const METHODS = {
   tomatometer: 'Q108403393',
   metascore: 'Q106515043',
   popcornmeter: 'Q131100566',
-  'rt-average': 'Q108403540',
   'opencritic-top': 'Q114712322',
   'opencritic-recommend': 'Q119576498',
   criticdb: 'Q132178503',
@@ -46,8 +47,6 @@ export const METHODS = {
 
 /** Wikidata's items for who gave a review score (P447), where no method is recorded. */
 export const REVIEWERS = {
-  lexicon: 'Q1822317',
-  allmovie: 'Q477809',
   metacritic: 'Q150248',
 };
 
@@ -74,6 +73,36 @@ export const VIA = {
 };
 const viaOf = (by) => VIA[by] ?? 'Wikidata';
 
+/**
+ * The scale each source scores on. A score is kept out of 100 whichever it is,
+ * so two can be averaged, but it is shown the way its source shows it: an
+ * average rating of 5.1 out of 10 printed as "51%" reads as a share of good
+ * reviews, which is what a Tomatometer is and that is not.
+ * A source that is not here is a percentage.
+ */
+export const SCALES = {
+  'rt-average': 10,
+  imdb: 10,
+  lexicon: 5,
+  allmovie: 5,
+  metascore: 100,
+  'opencritic-top': 100,
+  criticdb: 100,
+  'igdb-critics': 100,
+  'igdb-users': 100,
+};
+
+/** "39%", "38/100", "5.1/10" or "3.5/5": a score as its source writes it. */
+export function shownAs(by, score) {
+  const scale = SCALES[by];
+  const n = Number(score);
+  if (!scale) return `${n}%`;
+  if (scale === 100) return `${n}/100`;
+  const on = (n * scale) / 100;
+  // Stars come in halves; a rating out of 10 to one decimal.
+  return `${scale === 10 ? on.toFixed(1) : String(Math.round(on * 2) / 2)}/${scale}`;
+}
+
 /** A title shows this many critic scores at most. */
 export const MAX_CRITICS = 5;
 
@@ -81,18 +110,8 @@ const IMDB_ID = /^tt\d+$/;
 /** An IGDB slug, which is what Wikidata files a game's IGDB id as (P5794). */
 const IGDB_SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
-/**
- * Film and TV critics on Wikidata, in the order a title lists them. The first
- * three are aggregates of many critics and may lead a title; the last two are
- * one publication's own rating each, shown beside a consensus and never as one.
- */
-export const SCREEN_CRITICS = [
-  { by: 'tomatometer', item: METHODS.tomatometer, lead: true },
-  { by: 'metascore', item: METHODS.metascore, lead: true },
-  { by: 'rt-average', item: METHODS['rt-average'], lead: true },
-  { by: 'lexicon', item: REVIEWERS.lexicon, qualifier: 'P447' },
-  { by: 'allmovie', item: REVIEWERS.allmovie, qualifier: 'P447' },
-];
+/** Where a score read on Rotten Tomatoes' own page says it is from. */
+export const RT_VIA = 'Rotten Tomatoes';
 
 /**
  * Game critics on Wikidata, after IGDB's own. Metacritic scores a game once
@@ -233,12 +252,14 @@ async function save(db, rows, { keepMore = false } = {}) {
   await db`
     insert into goldilocks_scores
       (key, item_id, kind, title, year, critic, critic_by, critic_count, critic_at,
-       audience, audience_by, audience_count, more_critics, updated_at)
+       audience, audience_by, audience_count, more_critics, critic_via, audience_via,
+       updated_at)
     select r.*, clock_timestamp()
       from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as r(
         key text, item_id bigint, kind text, title text, year int,
         critic int, critic_by text, critic_count int, critic_at text,
-        audience int, audience_by text, audience_count int, more_critics jsonb)
+        audience int, audience_by text, audience_count int, more_critics jsonb,
+        critic_via text, audience_via text)
     on conflict (key) do update set
       item_id = excluded.item_id, kind = excluded.kind, title = excluded.title,
       year = excluded.year, critic = excluded.critic, critic_by = excluded.critic_by,
@@ -247,6 +268,7 @@ async function save(db, rows, { keepMore = false } = {}) {
       audience_by = excluded.audience_by, audience_count = excluded.audience_count,
       more_critics = case when ${keepMore}::boolean then goldilocks_scores.more_critics
                           else excluded.more_critics end,
+      critic_via = excluded.critic_via, audience_via = excluded.audience_via,
       updated_at = excluded.updated_at`;
 }
 
@@ -261,17 +283,17 @@ export async function rollupScreen({ db = sql, fetch, waits } = {}) {
   const source = await sourceId(db, 'imdb-ratings');
   if (source === null) return { screen: 0 };
   // Every read comes before the first write: one that fails keeps the last scores whole.
-  const critics = await fetchCritics(SCREEN_CRITICS, { fetch, waits });
+  const tomatometer = await fetchScores(METHODS.tomatometer, { fetch, waits });
   const popcornmeter = await fetchScores(METHODS.popcornmeter, { fetch, waits });
-  const { tomatometer, metascore } = critics;
-  if (tomatometer.size < MIN_ANSWER || metascore.size < MIN_ANSWER)
+  if (tomatometer.size < MIN_ANSWER)
     throw new Error(
-      `goldilocks: Wikidata gave ${tomatometer.size} Tomatometers and ${metascore.size} Metascores; keeping the last scores`,
+      `goldilocks: Wikidata gave ${tomatometer.size} Tomatometers; keeping the last scores`,
     );
+  const read = await rtScoresByImdb({ db });
   const started = await clock(db);
-  const leads = SCREEN_CRITICS.filter((c) => c.lead).map((c) => c.by);
-  const ids = [...new Set(leads.flatMap((by) => [...critics[by].keys()]))];
+  const ids = [...new Set([...tomatometer.keys(), ...read.keys()])];
   let saved = 0;
+  let allRt = 0;
   for (let i = 0; i < ids.length; i += BATCH) {
     const wanted = ids.slice(i, i + BATCH).map((id) => `imdb:title:${id}`);
     const items = await db`
@@ -282,12 +304,16 @@ export async function rollupScreen({ db = sql, fetch, waits } = {}) {
     const rows = [];
     for (const item of items) {
       const imdb = item.external_id.slice('imdb:title:'.length);
-      const by = leads.find((name) => critics[name].has(imdb));
-      const critic = by ? critics[by].get(imdb) : null;
-      const popcorn = popcornmeter.get(imdb);
-      const votes = Number(item.votes) || 0;
-      const rated = Number(item.rating) > 0 && votes >= MIN_IMDB_VOTES;
-      if (!critic || (!popcorn && !rated)) continue;
+      const halves = screenHalves({
+        rt: read.get(imdb),
+        tomatometer: tomatometer.get(imdb),
+        popcorn: popcornmeter.get(imdb),
+        rating: Number(item.rating),
+        votes: Number(item.votes) || 0,
+      });
+      if (!halves) continue;
+      const { critic, audience } = halves;
+      if (critic.via === RT_VIA && audience.via === RT_VIA) allRt++;
       rows.push({
         key: `imdb:${imdb}`,
         item_id: Number(item.id),
@@ -295,15 +321,15 @@ export async function rollupScreen({ db = sql, fetch, waits } = {}) {
         title: item.title,
         year: Number(item.year) || null,
         critic: critic.score,
-        critic_by: by,
+        critic_by: 'tomatometer',
         critic_count: critic.count,
         critic_at: critic.at,
-        audience: popcorn ? popcorn.score : Math.round(Number(item.rating) * 10),
-        audience_by: popcorn ? 'popcornmeter' : 'imdb',
-        audience_count: popcorn ? popcorn.count : votes,
-        more_critics: SCREEN_CRITICS.filter((c) => c.by !== by && critics[c.by].has(imdb))
-          .slice(0, MAX_CRITICS - 1)
-          .map((c) => kept(c.by, critics[c.by].get(imdb))),
+        critic_via: critic.via,
+        audience: audience.score,
+        audience_by: audience.by,
+        audience_count: audience.count,
+        audience_via: audience.via,
+        more_critics: [],
       });
     }
     await save(db, rows);
@@ -311,7 +337,47 @@ export async function rollupScreen({ db = sql, fetch, waits } = {}) {
   }
   await db`delete from goldilocks_scores
             where kind in ('film', 'tv') and updated_at < ${started}::timestamptz`;
-  return { screen: saved };
+  return { screen: saved, rotten_tomatoes_only: allRt };
+}
+
+/**
+ * The two halves of a film's or a show's score, or null when it has no score.
+ *
+ * `rt` is what the title's Rotten Tomatoes page said when it was read. Once
+ * there is one, it is the whole answer: both numbers from there, and no score
+ * when either is missing. Before that, what Wikidata and IMDb have stands in.
+ */
+export function screenHalves({ rt, tomatometer, popcorn, rating, votes }) {
+  const enough = (count) => count === null || count === undefined || count >= MIN_REVIEWS;
+  if (rt) {
+    if (rt.critic === null || rt.audience === null || !enough(rt.critic_count)) return null;
+    return {
+      critic: { score: rt.critic, count: rt.critic_count ?? null, at: rt.at ?? null, via: RT_VIA },
+      audience: {
+        score: rt.audience,
+        by: 'popcornmeter',
+        count: rt.audience_count ?? null,
+        via: RT_VIA,
+      },
+    };
+  }
+  if (!tomatometer) return null;
+  const critic = {
+    score: tomatometer.score,
+    count: tomatometer.count,
+    at: tomatometer.at,
+    via: null,
+  };
+  if (popcorn)
+    return {
+      critic,
+      audience: { score: popcorn.score, by: 'popcornmeter', count: popcorn.count, via: null },
+    };
+  if (!(rating > 0) || votes < MIN_IMDB_VOTES) return null;
+  return {
+    critic,
+    audience: { score: Math.round(rating * 10), by: 'imdb', count: votes, via: null },
+  };
 }
 
 /**
@@ -415,13 +481,14 @@ export function keyOfPublicId(id) {
 }
 
 /** One critic score as a reader sees it. `source` is the short name, for code that labels by it. */
-const criticOut = ({ by, score, count, at }) => ({
+const criticOut = ({ by, score, count, at, via }) => ({
   score,
+  display: shownAs(by, score),
   by: LABELS[by] ?? by,
   reviews: count ?? null,
   as_of: at ?? null,
   source: by,
-  via: viaOf(by),
+  via: via ?? viaOf(by),
 });
 
 /** `more_critics` as an array, whichever way the driver hands a jsonb back. */
@@ -449,6 +516,7 @@ export const scoreOut = (r) => {
     score: r.critic,
     count: r.critic_count,
     at: r.critic_at,
+    via: r.critic_via,
   });
   return {
     id: publicId(r.key),
@@ -465,10 +533,11 @@ export const scoreOut = (r) => {
     ],
     audience: {
       score: r.audience,
+      display: shownAs(r.audience_by, r.audience),
       by: LABELS[r.audience_by] ?? r.audience_by,
       ratings: r.audience_count,
       source: r.audience_by,
-      via: viaOf(r.audience_by),
+      via: r.audience_via ?? viaOf(r.audience_by),
     },
     gap: r.gap,
     item_id: Number(r.item_id),

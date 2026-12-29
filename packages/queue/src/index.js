@@ -39,6 +39,8 @@ export const QUEUES = {
   trends: 'trend-rollup',
   /** Daily: critic and audience scores paired up for /goldilocks. */
   goldilocks: 'goldilocks-rollup',
+  /** Every few minutes: a batch of Rotten Tomatoes title pages read for /goldilocks. */
+  rt: 'rt-scores',
 };
 
 /*
@@ -103,6 +105,12 @@ export function scheduleSpecs() {
       'rollup',
     ]);
   }
+  if (config.rtScores.enabled) {
+    specs.push(
+      [queues.rt, 'rt-read', { every: config.rtScores.everySeconds * 1000 }, 'read'],
+      [queues.rt, 'rt-seed', { pattern: config.rtScores.seedCron, tz: 'UTC' }, 'seed'],
+    );
+  }
   if (config.traffic.feedToken) {
     specs.push([
       queues.traffic,
@@ -135,6 +143,7 @@ export async function installSchedules({ log = console.log } = {}) {
     queues.traffic,
     queues.trends,
     queues.goldilocks,
+    queues.rt,
   ]) {
     const wanted = new Set(specs.filter(([q]) => q === queue).map(([, id]) => id));
     for (const s of await queue.getJobSchedulers()) {
@@ -162,6 +171,10 @@ export async function installSchedules({ log = console.log } = {}) {
     // Once at boot as well: an unchanged list costs one fetch, and a fresh
     // deployment (or a new registrar) should not wait a day for its first rows.
     await queues.tlds.add('sync', {}, { jobId: `tlds-boot-${minuteStamp()}`, delay: 60_000 });
+  }
+  if (config.rtScores.enabled) {
+    // Once at boot as well: a fresh deployment has no titles listed, and nothing is read until it has.
+    await queues.rt.add('seed', {}, { jobId: `rt-seed-boot-${minuteStamp()}`, delay: 90_000 });
   }
   if (config.trends.enabled) {
     // Once at boot as well: a day already rolled costs one query, and a fresh

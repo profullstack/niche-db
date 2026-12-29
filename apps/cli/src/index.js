@@ -15,7 +15,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-export const VERSION = '0.84.0';
+export const VERSION = '0.85.0';
 const GEO_FLAGS = ['lat', 'long', 'radius', 'unit', 'bbox', 'sort', 'offset'];
 const DEFAULT_API = process.env.NICHEDB_API ?? 'https://nichedb.dev';
 const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'nichedb');
@@ -894,7 +894,8 @@ export async function run(
       const sources = Boolean(flags.sources) || rest.length > 0;
       const from = (s, noun) =>
         [
-          `${s.score}%`,
+          // On its source's own scale ("5.1/10"), as the API gives it; an older API has only the percentage.
+          s.display ?? `${s.score}%`,
           s.by,
           (s.reviews ?? s.ratings) ? `${s.reviews ?? s.ratings} ${noun}` : null,
           s.as_of ? `as of ${s.as_of}` : null,
