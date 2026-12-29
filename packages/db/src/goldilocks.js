@@ -1,6 +1,6 @@
 import { sql } from './index.js';
 import { pgArray } from './queries.js';
-import { rtScoresByImdb } from './rt-scores.js';
+import { readNow, rtScoresByImdb, unreadMatching } from './rt-scores.js';
 
 /**
  * The Goldilocks Score: the critic score and the audience score of a film, a
@@ -341,6 +341,64 @@ export async function rollupScreen({ db = sql, fetch, waits } = {}) {
 }
 
 /**
+ * Bring the scores of titles whose Rotten Tomatoes page was just read up to
+ * date, without waiting for the daily pass: a page read at 14:00 shows on the
+ * site at 14:00. A read page is the whole answer for its title (both numbers,
+ * or no score), so nothing is asked of Wikidata here.
+ */
+export async function rollupRead({ db = sql, ids = [] } = {}) {
+  const wanted = [...new Set(ids)].filter((id) => /^tt\d+$/.test(id));
+  const source = await sourceId(db, 'imdb-ratings');
+  if (!wanted.length || source === null) return { scored: 0, unscored: 0 };
+  const read = await rtScoresByImdb({ db, ids: wanted });
+  let scored = 0;
+  let unscored = 0;
+  for (let i = 0; i < wanted.length; i += BATCH) {
+    const batch = wanted.slice(i, i + BATCH).filter((id) => read.has(id));
+    if (!batch.length) continue;
+    const items = await db`
+      select id, external_id, title, data->>'category' as category, data->>'year' as year
+        from items
+       where source_id = ${source}
+         and external_id = any(${pgArray(batch.map((id) => `imdb:title:${id}`))}::text[])`;
+    const rows = [];
+    const none = [];
+    for (const item of items) {
+      const imdb = item.external_id.slice('imdb:title:'.length);
+      const halves = screenHalves({ rt: read.get(imdb) });
+      if (!halves) {
+        none.push(`imdb:${imdb}`);
+        continue;
+      }
+      rows.push({
+        key: `imdb:${imdb}`,
+        item_id: Number(item.id),
+        kind: item.category === 'tv' ? 'tv' : 'film',
+        title: item.title,
+        year: Number(item.year) || null,
+        critic: halves.critic.score,
+        critic_by: 'tomatometer',
+        critic_count: halves.critic.count,
+        critic_at: halves.critic.at,
+        critic_via: halves.critic.via,
+        audience: halves.audience.score,
+        audience_by: halves.audience.by,
+        audience_count: halves.audience.count,
+        audience_via: halves.audience.via,
+        more_critics: [],
+      });
+    }
+    await save(db, rows);
+    // Read, and Rotten Tomatoes has only one of the two: the stand-in score goes.
+    if (none.length)
+      await db`delete from goldilocks_scores where key = any(${pgArray(none)}::text[])`;
+    scored += rows.length;
+    unscored += none.length;
+  }
+  return { scored, unscored };
+}
+
+/**
  * The two halves of a film's or a show's score, or null when it has no score.
  *
  * `rt` is what the title's Rotten Tomatoes page said when it was read. Once
@@ -563,6 +621,50 @@ export async function goldilocksOf(item, { db = sql } = {}) {
   if (!key) return null;
   const [row] = await db`select * from goldilocks_scores where key = ${key}`;
   return row ? scoreOut(row) : null;
+}
+
+/**
+ * Read these titles' Rotten Tomatoes pages now if nobody has yet, and score
+ * them. Never the reason a page fails: whatever goes wrong, the caller carries
+ * on with what is already stored.
+ */
+async function readAndScore({ db, fetch, ids, max, log }) {
+  try {
+    const { ids: read } = await readNow({ db, fetch, ids, max, log });
+    if (read.length) await rollupRead({ db, ids: read });
+    return read.length;
+  } catch (err) {
+    log?.(`[goldilocks] on-demand read failed: ${err?.message}`);
+    return 0;
+  }
+}
+
+/**
+ * The score of an item someone is looking at. A film or a show whose Rotten
+ * Tomatoes page has never been read is read first, so the page they opened
+ * shows Rotten Tomatoes' numbers and not a stand-in.
+ */
+export async function goldilocksFresh(item, { db = sql, fetch, log } = {}) {
+  const key = keyOf(item);
+  if (key?.startsWith('imdb:'))
+    await readAndScore({ db, fetch, ids: [key.slice('imdb:'.length)], max: 1, log });
+  return goldilocksOf(item, { db });
+}
+
+/**
+ * The ranking as a person asks for it. When they typed a title, the films and
+ * shows of that name whose pages have never been read are read first (five at
+ * most), so the answer has Rotten Tomatoes' numbers for the film they meant,
+ * including one that had no score at all until now.
+ */
+export async function goldilocksLookup({ fetch, log, ...opts } = {}) {
+  const db = opts.db ?? sql;
+  const term = String(opts.q ?? '').trim();
+  if (term && opts.kind !== 'game') {
+    const ids = await unreadMatching({ db, term, limit: 5 }).catch(() => []);
+    if (ids.length) await readAndScore({ db, fetch, ids, max: 5, log });
+  }
+  return goldilocksReport(opts);
 }
 
 /** The score filed under a public id, or null: what a badge on someone else's page asks for. */

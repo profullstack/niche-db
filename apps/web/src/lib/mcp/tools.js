@@ -15,7 +15,7 @@ import {
 import { CATEGORIES as TRAFFIC_CATEGORIES } from '@nichedb/core/traffic';
 import { CITIES as TRANSIT_CITIES } from '@nichedb/core/transit';
 import {
-  goldilocksReport,
+  goldilocksLookup,
   KINDS as SCORE_KINDS,
   SORTS as SCORE_SORTS,
 } from '@nichedb/db/goldilocks';
@@ -275,7 +275,7 @@ export const TOOLS = [
       },
     },
     run: async ({ q: title, kind, sort, limit, offset }) =>
-      goldilocksReport({ q: title, kind, sort, limit, offset }),
+      goldilocksLookup({ q: title, kind, sort, limit, offset }),
   },
   {
     name: 'upcoming',

@@ -74,6 +74,16 @@ export function badgeSvg(score, { style = 'full' } = {}) {
 export const badgePath = (id, style) =>
   `/goldilocks/badge/${id}.svg${style === 'score' ? '?style=score' : ''}`;
 
+/**
+ * The badge as our own pages show it: the same image under an address that
+ * changes when the numbers do, so a browser that kept the old picture asks
+ * again. Avengers: Doomsday went from 52.5 to 59.5 and its own page went on
+ * showing the 52.5 badge out of the browser's cache (2026-12-29). The address
+ * to paste elsewhere stays the plain one: a pasted address cannot change.
+ */
+export const badgeSrc = (score) =>
+  `${badgePath(score.id)}?v=${score.goldilocks}-${score.critic.score}-${score.audience.score}`;
+
 /** Where a pasted badge links: by the title's id, so it survives the item row being replaced. */
 export const scorePath = (id) => `/goldilocks/${id}`;
 

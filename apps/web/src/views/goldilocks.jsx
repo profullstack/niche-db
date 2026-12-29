@@ -1,5 +1,5 @@
 import { config } from '@nichedb/config';
-import { badgeLabel, badgePath, badgeSnippet } from '../lib/goldilocks-badge.js';
+import { badgeLabel, badgeSnippet, badgeSrc } from '../lib/goldilocks-badge.js';
 import { Num, Relative } from './components.jsx';
 import { Layout } from './Layout.jsx';
 
@@ -80,7 +80,10 @@ export function sourceLine(s, noun = 'reviews') {
   const n = s.reviews ?? s.ratings;
   return [
     s.by,
-    n ? `${Number(n).toLocaleString('en-US')} ${noun}` : null,
+    // Rotten Tomatoes gives its audience count as a floor ("25,000+ Verified Ratings").
+    n
+      ? `${Number(n).toLocaleString('en-US')}${s.source === 'popcornmeter' ? '+' : ''} ${noun}`
+      : null,
     dateOf(s.as_of) ? `as of ${dateOf(s.as_of)}` : null,
     s.via ? `via ${s.via}` : null,
   ]
@@ -123,7 +126,7 @@ export const BadgeSnippet = ({ score, open = false }) => {
     <details class="panel" open={open}>
       <summary>Put this score on your site</summary>
       <p>
-        <img src={badgePath(score.id)} alt={badgeLabel(score)} height="20" />
+        <img src={badgeSrc(score)} alt={badgeLabel(score)} height="20" />
       </p>
       <p class="small muted">
         Paste this where the badge should show. It follows the score, so there is nothing to keep up
