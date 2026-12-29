@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# The steps of .github/workflows/ci.yml, on this machine.
+# The steps of .github/workflows/ci.yml and the credential gate of
+# threatcrush-scan.yml, on this machine.
 #
 # For when GitHub will not run them: twice the org's Actions jobs have been
 # refused before their first step ("your account is locked due to a billing
@@ -13,16 +14,21 @@
 #
 # Same services as the workflow (Postgres 17, Redis 7), each in a throwaway
 # container bound to localhost on a free port, capped in memory, its data in
-# RAM, removed on the way out whatever happens. Needs docker, bun and python3.
+# RAM, removed on the way out whatever happens. Needs docker, bun, python3 and
+# threatcrush.
 #
-# Keep it in step with ci.yml: a step added there and not here is a step the
-# local gate does not run.
+# Keep it in step with ci.yml and threatcrush-scan.yml: a step added there and
+# not here is a step the local gate does not run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 pg="nichedb-ci-pg-$$"
 redis="nichedb-ci-redis-$$"
-cleanup() { docker rm -f "$pg" "$redis" >/dev/null 2>&1 || true; }
+work=""
+cleanup() {
+  docker rm -f "$pg" "$redis" >/dev/null 2>&1 || true
+  [ -n "$work" ] && rm -rf "$work"
+}
 trap cleanup EXIT
 
 step() { printf '\n===> %s\n' "$*"; }
@@ -61,5 +67,46 @@ DATABASE_URL=postgres://unused:unused@localhost:5432/unused \
   REDIS_TEST_URL="redis://127.0.0.1:${redis_port}" \
   SITE_URL=http://localhost:3000 \
   bun test
+
+# .github/workflows/threatcrush-scan.yml, the part of it that decides: a
+# credential in a file this branch changes fails the gate, and so does a dotenv
+# file that is not a template. Findings elsewhere in the tree are a backlog and
+# not this change's doing, as in the workflow.
+step "threatcrush scan: credentials in the files this branch changes"
+command -v threatcrush >/dev/null || {
+  echo "threatcrush is not installed, so the scan cannot run: npm i -g @profullstack/threatcrush" >&2
+  exit 1
+}
+mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}"
+work=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/nichedb-ci-local.XXXXXX")
+git fetch -q origin main 2>/dev/null || true
+base=$(git merge-base origin/main HEAD)
+git diff --name-only "$base" HEAD > "$work/changed.txt"
+threatcrush scan . --format sarif --output "$work/scan.sarif" >/dev/null
+[ -s "$work/scan.sarif" ] || { echo "threatcrush wrote no report: nothing was scanned" >&2; exit 1; }
+python3 - "$work/scan.sarif" "$work/changed.txt" <<'PY'
+import json, os, re, sys
+
+results = json.load(open(sys.argv[1]))["runs"][0]["results"]
+changed = {l.strip() for l in open(sys.argv[2]) if l.strip() and os.path.isfile(l.strip())}
+TEMPLATE = re.compile(r"\.(example|sample|template|dist|defaults|schema)(\.|$)", re.I)
+problems = []
+for path in sorted(changed):
+    name = os.path.basename(path)
+    if not TEMPLATE.search(name) and (name == ".env" or name.startswith(".env.") or name.endswith(".env")):
+        problems.append(f"{path}: a dotenv file is committed; secrets belong in the vault")
+for r in results:
+    if not r.get("ruleId", "").startswith("secret-") or r.get("level") != "error":
+        continue
+    where = (r.get("locations") or [{}])[0].get("physicalLocation", {})
+    path = os.path.normpath(where.get("artifactLocation", {}).get("uri", ""))
+    if path in changed:
+        problems.append(f"{path}:{where.get('region', {}).get('startLine', 1)}: {r['ruleId']}")
+for line in problems:
+    print(line, file=sys.stderr)
+if problems:
+    sys.exit(f"{len(problems)} credential finding(s) in files this branch changes: remove them AND rotate them")
+print(f"no credentials in {len(changed)} changed file(s); {len(results)} finding(s) in the whole tree")
+PY
 
 step "the local gate passed"
