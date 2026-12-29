@@ -440,9 +440,12 @@ function offerOf(item) {
   };
 }
 
-/** "critics 100% (Rotten Tomatoes Tomatometer), audience 89% (IMDb users)". */
+/** A score on its source's own scale ("8.9/10"), else out of 100. */
+const own = (s) => s.display ?? `${s.score}%`;
+
+/** "critics 100% (Rotten Tomatoes Tomatometer), audience 8.9/10 (IMDb users)". */
 const scoreText = (g) =>
-  `Goldilocks Score ${g.goldilocks}%: critics ${g.critic.score}% (${g.critic.by}), audience ${g.audience.score}% (${g.audience.by})`;
+  `Goldilocks Score ${g.goldilocks}%: critics ${own(g.critic)} (${g.critic.by}), audience ${own(g.audience)} (${g.audience.by})`;
 
 /**
  * The rows of the facts table. The ones every item has come first; a kind adds
@@ -463,8 +466,8 @@ export function itemFacts(item, { goldilocks = null } = {}) {
     ],
     ...(kind?.facts(item) ?? []),
     ['Goldilocks Score', goldilocks ? `${goldilocks.goldilocks}%` : ''],
-    ['Critics', goldilocks ? `${goldilocks.critic.score}% (${goldilocks.critic.by})` : ''],
-    ['Audience', goldilocks ? `${goldilocks.audience.score}% (${goldilocks.audience.by})` : ''],
+    ['Critics', goldilocks ? `${own(goldilocks.critic)} (${goldilocks.critic.by})` : ''],
+    ['Audience', goldilocks ? `${own(goldilocks.audience)} (${goldilocks.audience.by})` : ''],
     ['Collection', text(item.collection_name)],
     ['Source', text(item.source_name)],
   ];

@@ -98,6 +98,19 @@ describe('an item page', () => {
     ]);
   });
 
+  test("a score is said on its source's own scale", () => {
+    const g = {
+      goldilocks: 52.5,
+      critic: { score: 39, display: '39%', by: 'Rotten Tomatoes Tomatometer' },
+      audience: { score: 66, display: '6.6/10', by: 'IMDb users' },
+    };
+    const s = seo.itemSeo({ ...film, title: 'Avengers: Doomsday' }, { goldilocks: g });
+    expect(s.description).toContain(
+      'Goldilocks Score 52.5%: critics 39% (Rotten Tomatoes Tomatometer), audience 6.6/10 (IMDb users)',
+    );
+    expect(s.facts).toContainEqual(['Audience', '6.6/10 (IMDb users)']);
+  });
+
   test('the graph: the site, the page, the way to it and the thing', () => {
     const s = seo.itemSeo(film, { goldilocks: score });
     const graph = s.jsonLd['@graph'];

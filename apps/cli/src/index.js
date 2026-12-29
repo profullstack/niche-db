@@ -894,7 +894,8 @@ export async function run(
       const sources = Boolean(flags.sources) || rest.length > 0;
       const from = (s, noun) =>
         [
-          `${s.score}%`,
+          // On its source's own scale ("5.1/10"), as the API gives it; an older API has only the percentage.
+          s.display ?? `${s.score}%`,
           s.by,
           (s.reviews ?? s.ratings) ? `${s.reviews ?? s.ratings} ${noun}` : null,
           s.as_of ? `as of ${s.as_of}` : null,

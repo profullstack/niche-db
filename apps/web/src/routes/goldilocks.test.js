@@ -33,6 +33,21 @@ describe('reading a score', () => {
     expect(g.percentOf('120%')).toBeNull();
   });
 
+  test('a score is shown on its own scale, and kept out of 100 for the sum', () => {
+    // Avengers: Doomsday, as Rotten Tomatoes writes it: 39% and an average of 5.1 out of 10.
+    expect(g.shownAs('tomatometer', 39)).toBe('39%');
+    expect(g.shownAs('rt-average', g.percentOf('5.1/10'))).toBe('5.1/10');
+    expect(g.shownAs('metascore', 38)).toBe('38/100');
+    expect(g.shownAs('imdb', 66)).toBe('6.6/10');
+    expect(g.shownAs('imdb', 70)).toBe('7.0/10');
+    expect(g.shownAs('lexicon', g.percentOf('3,5/5'))).toBe('3.5/5');
+    expect(g.shownAs('allmovie', g.percentOf('8.0/10'))).toBe('4/5');
+    expect(g.shownAs('opencritic-recommend', 97)).toBe('97%');
+    expect(g.shownAs('igdb-critics', 97)).toBe('97/100');
+    expect(g.shownAs('popcornmeter', 80)).toBe('80%');
+    expect(g.shownAs('something-new', 12)).toBe('12%');
+  });
+
   test('the example it was asked for with', () => {
     expect(g.goldilocks(39, 80)).toBe(59.5);
   });
@@ -157,6 +172,7 @@ describe('the rollup and the report', () => {
     const doomsday = r.scores[2];
     expect(doomsday.critic).toEqual({
       score: 39,
+      display: '39%',
       by: g.LABELS.tomatometer,
       reviews: 300,
       as_of: '2026-01-01',
@@ -167,7 +183,12 @@ describe('the rollup and the report', () => {
     expect(doomsday.gap).toBe(41);
     expect(r.scores[1].critic.by).toBe(g.LABELS.metascore);
     expect(r.scores[1].audience.by).toBe(g.LABELS.imdb);
-    expect(r.scores[1].audience).toMatchObject({ source: 'imdb', via: 'IMDb datasets' });
+    expect(r.scores[1].audience).toMatchObject({
+      source: 'imdb',
+      via: 'IMDb datasets',
+      score: 74,
+      display: '7.4/10',
+    });
   });
 
   test('every free critic score a title has, the one in the score first, five at most', async () => {
@@ -182,6 +203,14 @@ describe('the rollup and the report', () => {
       ['allmovie', 60, null, null],
     ]);
     expect(doomsday.critics.every((c) => c.via === 'Wikidata')).toBe(true);
+    expect(doomsday.critics.map((c) => c.display)).toEqual([
+      '39%',
+      '38/100',
+      '4.6/10',
+      '2.5/5',
+      '3/5',
+    ]);
+    expect(doomsday.audience.display).toBe('80%');
     expect(doomsday.critics[3].by).toBe('Lexicon of International Films');
     // The others are shown beside the score and never averaged into it.
     expect(doomsday.goldilocks).toBe(59.5);
@@ -307,7 +336,8 @@ describe('the rollup and the report', () => {
     expect(html).toContain('Critics: Metascore, Dec 2026 · Audience: Popcornmeter');
     // On a row of its own across the table, so it wraps at full width on a phone.
     expect(html).toContain('<tr class="from"><td colspan="4" class="small muted">');
-    expect(html).toContain('Other critics: RT average 46% · Lexicon 50% · AllMovie 60%');
+    // Each on its source's own scale: an average rating is not a share of good reviews.
+    expect(html).toContain('Other critics: RT average 4.6/10 · Lexicon 2.5/5 · AllMovie 3/5');
     expect(html).toContain(
       'title="Metacritic Metascore, 60 reviews, as of Dec 20, 2026, via Wikidata"',
     );
@@ -328,12 +358,14 @@ describe('the rollup and the report', () => {
     const score = await g.goldilocksById('tt100', { db });
     const html = await render(<GoldilocksBlock score={score} />);
     expect(html).toContain(
-      'Critics: 38%, Metacritic Metascore, 60 reviews, as of Dec 20, 2026, via Wikidata. Used in the score.',
+      'Critics: 38/100, Metacritic Metascore, 60 reviews, as of Dec 20, 2026, via Wikidata. Used in the score.',
     );
     expect(html).toContain(
-      'Critics: 46%, Rotten Tomatoes average critic rating, as of Jan 1, 2026, via Wikidata.</li>',
+      'Critics: 4.6/10 (46%), Rotten Tomatoes average critic rating, as of Jan 1, 2026, via Wikidata.</li>',
     );
-    expect(html).toContain('Critics: 50%, Lexicon of International Films, via Wikidata.</li>');
+    expect(html).toContain(
+      'Critics: 2.5/5 (50%), Lexicon of International Films, via Wikidata.</li>',
+    );
     expect(html).toContain('Audience: 80%, Rotten Tomatoes Popcornmeter, via Wikidata.');
     expect(html.match(/Used in the score/g)).toHaveLength(2);
   });

@@ -48,6 +48,18 @@ const dated = (ymd, how) => {
 const monthOf = (ymd) => dated(ymd, { month: 'short', year: 'numeric' });
 const dateOf = (ymd) => dated(ymd, { month: 'short', day: 'numeric', year: 'numeric' });
 
+/**
+ * A score the way its source writes it. One on a scale a reader would not
+ * convert in their head says what it comes to out of 100 as well, because that
+ * is the number the Goldilocks Score is made of.
+ */
+export function shown(s) {
+  const own = s?.display;
+  const pct = `${s?.score}%`;
+  if (!own || own === pct) return pct;
+  return own.endsWith('/100') ? own : `${own} (${pct})`;
+}
+
 /** Every critic score of a title, the one the number is made of first. */
 const criticsOf = (s) => (s.critics?.length ? s.critics : [s.critic]);
 
@@ -252,11 +264,11 @@ export const GoldilocksBlock = ({ score }) => (
     <ul class="small muted">
       {criticsOf(score).map((c, i) => (
         <li>
-          Critics: {c.score}%, {sourceLine(c)}.{i ? '' : ' Used in the score.'}
+          Critics: {shown(c)}, {sourceLine(c)}.{i ? '' : ' Used in the score.'}
         </li>
       ))}
       <li>
-        Audience: {score.audience.score}%, {sourceLine(score.audience, 'ratings')}. Used in the
+        Audience: {shown(score.audience)}, {sourceLine(score.audience, 'ratings')}. Used in the
         score.
       </li>
     </ul>
@@ -334,7 +346,7 @@ export function GoldilocksPage({ user, report }) {
                             Other critics:{' '}
                             {criticsOf(s)
                               .slice(1)
-                              .map((c) => `${shortBy(c)} ${c.score}%`)
+                              .map((c) => `${shortBy(c)} ${c.display ?? `${c.score}%`}`)
                               .join(' · ')}
                           </>
                         ) : null}
@@ -434,9 +446,13 @@ export function GoldilocksPage({ user, report }) {
         <h3>Where each number is from</h3>
         <p>
           Under every title is the source of each of its two numbers, and for the critic score the
-          month the source dates it. Rotten Tomatoes does not allow a program to read its pages, so
-          its numbers here are the ones Wikidata records. For a new film that can be months behind
-          rottentomatoes.com: the date says how far.
+          month the source dates it. Each score is shown on its source's own scale: a Tomatometer is
+          the share of reviews that were positive, the Rotten Tomatoes average critic rating is out
+          of 10, a Metascore out of 100, IMDb out of 10. The Critics and Audience columns give the
+          two numbers the score is made of, both out of 100 so they can be averaged. Rotten Tomatoes
+          does not allow a program to read its pages, so its numbers here are the ones Wikidata
+          records. For a new film that can be months behind rottentomatoes.com: the date says how
+          far.
         </p>
         <p>
           A title also lists every other critic score that is free to use, five at most. They are

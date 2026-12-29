@@ -19,7 +19,9 @@ import { pgArray } from './queries.js';
  *
  * A title carries every free critic score it has, five at most (`critics`): the
  * one the number is made of first, then the rest, each naming who it is by,
- * where it was read (`via`) and the day its source dates it (`as_of`). Rotten
+ * where it was read (`via`) and the day its source dates it (`as_of`). `score`
+ * is out of 100 for the arithmetic; `display` is the number on its source's own
+ * scale ("5.1/10"), which is what a reader is shown. Rotten
  * Tomatoes forbids automated reading of its own pages, so its numbers are the
  * ones Wikidata records, and they can be months old: hence the date.
  *
@@ -73,6 +75,36 @@ export const VIA = {
   'igdb-users': 'IGDB',
 };
 const viaOf = (by) => VIA[by] ?? 'Wikidata';
+
+/**
+ * The scale each source scores on. A score is kept out of 100 whichever it is,
+ * so two can be averaged, but it is shown the way its source shows it: an
+ * average rating of 5.1 out of 10 printed as "51%" reads as a share of good
+ * reviews, which is what a Tomatometer is and that is not.
+ * A source that is not here is a percentage.
+ */
+export const SCALES = {
+  'rt-average': 10,
+  imdb: 10,
+  lexicon: 5,
+  allmovie: 5,
+  metascore: 100,
+  'opencritic-top': 100,
+  criticdb: 100,
+  'igdb-critics': 100,
+  'igdb-users': 100,
+};
+
+/** "39%", "38/100", "5.1/10" or "3.5/5": a score as its source writes it. */
+export function shownAs(by, score) {
+  const scale = SCALES[by];
+  const n = Number(score);
+  if (!scale) return `${n}%`;
+  if (scale === 100) return `${n}/100`;
+  const on = (n * scale) / 100;
+  // Stars come in halves; a rating out of 10 to one decimal.
+  return `${scale === 10 ? on.toFixed(1) : String(Math.round(on * 2) / 2)}/${scale}`;
+}
 
 /** A title shows this many critic scores at most. */
 export const MAX_CRITICS = 5;
@@ -417,6 +449,7 @@ export function keyOfPublicId(id) {
 /** One critic score as a reader sees it. `source` is the short name, for code that labels by it. */
 const criticOut = ({ by, score, count, at }) => ({
   score,
+  display: shownAs(by, score),
   by: LABELS[by] ?? by,
   reviews: count ?? null,
   as_of: at ?? null,
@@ -465,6 +498,7 @@ export const scoreOut = (r) => {
     ],
     audience: {
       score: r.audience,
+      display: shownAs(r.audience_by, r.audience),
       by: LABELS[r.audience_by] ?? r.audience_by,
       ratings: r.audience_count,
       source: r.audience_by,

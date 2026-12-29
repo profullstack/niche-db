@@ -277,7 +277,14 @@ describe('goldilocks sources', () => {
           as_of: '2026-07-23',
           via: 'Wikidata',
         },
-        { score: 38, by: 'Metacritic Metascore', reviews: null, as_of: null, via: 'Wikidata' },
+        {
+          score: 38,
+          display: '38/100',
+          by: 'Metacritic Metascore',
+          reviews: null,
+          as_of: null,
+          via: 'Wikidata',
+        },
       ],
       audience: { score: 80, by: 'IMDb users', ratings: 5000, via: 'IMDb datasets' },
     },
@@ -302,7 +309,7 @@ describe('goldilocks sources', () => {
     expect(text).toContain(
       '    critics   39%, Rotten Tomatoes Tomatometer, 300 reviews, as of 2026-07-23, via Wikidata\n',
     );
-    expect(text).toContain('    critics   38%, Metacritic Metascore, via Wikidata\n');
+    expect(text).toContain('    critics   38/100, Metacritic Metascore, via Wikidata\n');
     expect(text).toContain('    audience  80%, IMDb users, 5000 ratings, via IMDb datasets\n');
   });
 
