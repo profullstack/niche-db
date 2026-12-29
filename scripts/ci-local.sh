@@ -61,10 +61,10 @@ bun run lint
 step "python3 test/police-source-discovery.test.py"
 python3 test/police-source-discovery.test.py
 
-# The workflow's placeholder is postgres://unused:unused@localhost:5432/unused.
-# Without the made-up user and password here: nothing connects to it, and the
-# scan below reads a URL with a password in it as a credential, which failed
-# this script on its own text.
+# The workflow's placeholder database URL carries a made-up user and password.
+# Not here: nothing connects to it, and the scan below reads a URL with a
+# password in it as a credential, wherever it is written, a comment included.
+# It failed this script on its own text twice.
 step "bun test"
 DATABASE_URL=postgres://localhost:5432/unused \
   MIGRATION_TEST_DATABASE_URL="postgres://postgres@127.0.0.1:${pg_port}/postgres" \
