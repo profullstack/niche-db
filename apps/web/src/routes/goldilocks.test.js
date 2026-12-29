@@ -304,8 +304,9 @@ describe('the rollup and the report', () => {
     expect(html).toContain('Put this score on your site');
     // Every number names its source where a reader can see it, and a critic score its month.
     // The test before this one took the film's Tomatometer away, so its Metascore leads.
-    expect(html).toContain('Metascore · Dec 2026');
-    expect(html).toContain('Popcornmeter');
+    expect(html).toContain('Critics: Metascore, Dec 2026 · Audience: Popcornmeter');
+    // On a row of its own across the table, so it wraps at full width on a phone.
+    expect(html).toContain('<tr class="from"><td colspan="4" class="small muted">');
     expect(html).toContain('Other critics: RT average 46% · Lexicon 50% · AllMovie 60%');
     expect(html).toContain(
       'title="Metacritic Metascore, 60 reviews, as of Dec 20, 2026, via Wikidata"',

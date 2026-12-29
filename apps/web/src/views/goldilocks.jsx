@@ -51,6 +51,10 @@ const dateOf = (ymd) => dated(ymd, { month: 'short', day: 'numeric', year: 'nume
 /** Every critic score of a title, the one the number is made of first. */
 const criticsOf = (s) => (s.critics?.length ? s.critics : [s.critic]);
 
+/** Whose the two numbers in a row are: "Critics: Tomatometer, Jul 2026 · Audience: IMDb". */
+export const fromLine = (s) =>
+  `Critics: ${[shortBy(s.critic), monthOf(s.critic.as_of)].filter(Boolean).join(', ')} · Audience: ${shortBy(s.audience)}`;
+
 /**
  * Where a number is from, in one line: who made it, how many opinions, the day
  * the source dates it and where it was read.
@@ -290,55 +294,57 @@ export function GoldilocksPage({ user, report }) {
 
       <section>
         {scores.length ? (
-          <table>
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th class="num">Critics</th>
-                <th class="num">Audience</th>
-                <th class="num">Goldilocks</th>
-              </tr>
-            </thead>
-            <tbody>
-              {scores.map((s) => (
+          <div class="table-scroll">
+            <table class="table goldilocks">
+              <thead>
                 <tr>
-                  <td>
-                    <a href={`/i/${s.item_id}`}>{s.title}</a>{' '}
-                    <span class="small muted">
-                      {[s.year, NOUN[s.kind]].filter(Boolean).join(' · ')}
-                    </span>
-                    {criticsOf(s).length > 1 ? (
-                      <>
-                        <br />
-                        <span class="small muted">
-                          Other critics:{' '}
-                          {criticsOf(s)
-                            .slice(1)
-                            .map((c) => `${shortBy(c)} ${c.score}%`)
-                            .join(' · ')}
-                        </span>
-                      </>
-                    ) : null}
-                  </td>
-                  <td class="num" title={sourceLine(s.critic)}>
-                    {s.critic.score}%
-                    <br />
-                    <span class="small muted">
-                      {[shortBy(s.critic), monthOf(s.critic.as_of)].filter(Boolean).join(' · ')}
-                    </span>
-                  </td>
-                  <td class="num" title={sourceLine(s.audience, 'ratings')}>
-                    {s.audience.score}%
-                    <br />
-                    <span class="small muted">{shortBy(s.audience)}</span>
-                  </td>
-                  <td class="num">
-                    <strong>{s.goldilocks}%</strong>
-                  </td>
+                  <th>Title</th>
+                  <th class="num">Critics</th>
+                  <th class="num">Audience</th>
+                  <th class="num">Goldilocks</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {scores.map((s) => (
+                  <>
+                    <tr class="title">
+                      <td>
+                        <a href={`/i/${s.item_id}`}>{s.title}</a>{' '}
+                        <span class="small muted">
+                          {[s.year, NOUN[s.kind]].filter(Boolean).join(' · ')}
+                        </span>
+                      </td>
+                      <td class="num" title={sourceLine(s.critic)}>
+                        {s.critic.score}%
+                      </td>
+                      <td class="num" title={sourceLine(s.audience, 'ratings')}>
+                        {s.audience.score}%
+                      </td>
+                      <td class="num">
+                        <strong>{s.goldilocks}%</strong>
+                      </td>
+                    </tr>
+                    {/* Its own row across the table: the sources wrap at full width on a phone. */}
+                    <tr class="from">
+                      <td colspan="4" class="small muted">
+                        {fromLine(s)}
+                        {criticsOf(s).length > 1 ? (
+                          <>
+                            <br />
+                            Other critics:{' '}
+                            {criticsOf(s)
+                              .slice(1)
+                              .map((c) => `${shortBy(c)} ${c.score}%`)
+                              .join(' · ')}
+                          </>
+                        ) : null}
+                      </td>
+                    </tr>
+                  </>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <p class="muted">
             {report.q
@@ -427,9 +433,9 @@ export function GoldilocksPage({ user, report }) {
         </ul>
         <h3>Where each number is from</h3>
         <p>
-          Under every number is the name of its source, and for a critic score the month the source
-          dates it. Rotten Tomatoes does not allow a program to read its pages, so its numbers here
-          are the ones Wikidata records. For a new film that can be months behind
+          Under every title is the source of each of its two numbers, and for the critic score the
+          month the source dates it. Rotten Tomatoes does not allow a program to read its pages, so
+          its numbers here are the ones Wikidata records. For a new film that can be months behind
           rottentomatoes.com: the date says how far.
         </p>
         <p>
