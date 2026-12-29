@@ -258,7 +258,7 @@ export const TOOLS = [
     title: 'Goldilocks Score',
     annotations: READ,
     description:
-      'Films, TV shows and video games by Goldilocks Score: the critic score and the audience score averaged, each half naming who it is from. Look one title up with `q`, or rank them with `kind` and `sort`. `gap` is audience minus critics. `id` names the title in its embeddable badge, /goldilocks/badge/<id>.svg.',
+      'Films, TV shows and video games by Goldilocks Score: the critic score and the audience score averaged, each half naming who it is from. `critics` lists every free critic score the title has, five at most, the one used in the score first; each has `by` (who made it), `source` (its short name), `via` (where it was read) and `as_of` (the day its source dates it: Rotten Tomatoes numbers come from Wikidata and can be months old). Look one title up with `q`, or rank them with `kind` and `sort`. `gap` is audience minus critics. `id` names the title in its embeddable badge, /goldilocks/badge/<id>.svg.',
     inputSchema: {
       type: 'object',
       properties: {
