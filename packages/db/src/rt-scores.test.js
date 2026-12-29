@@ -386,3 +386,131 @@ describe('the list, the batches and the score', () => {
     expect(g.screenHalves({ rating: 6.6, votes: 5000 })).toBeNull();
   });
 });
+
+describe('a title someone is looking at', () => {
+  let db;
+  const card = (critic, audience) => ({
+    criticsScore: { scorePercent: `${critic}%`, reviewCount: 300 },
+    audienceScore: { scorePercent: `${audience}%`, bandedRatingCount: '250,000+ Ratings' },
+  });
+  /** Rotten Tomatoes, counting what it is asked for. */
+  const site = () => {
+    const asked = [];
+    const fetch = async (url) => {
+      const path = String(url).split('rottentomatoes.com/')[1];
+      asked.push(path);
+      if (path === 'm/slow_film') throw Object.assign(new Error('slow'), { name: 'TimeoutError' });
+      if (path === 'm/avengers_doomsday') return new Response(page(card(39, 80)));
+      return new Response(page(card(87, 91)));
+    };
+    return { fetch, asked };
+  };
+
+  beforeAll(async () => {
+    db = pgliteSql(await migratedPglite());
+    const [c] =
+      await db`insert into collections (slug, name) values ('screen', 'Screen') returning id`;
+    const [s] = await db`insert into sources (collection_id, adapter, slug, name)
+      values (${c.id}, 'imdb-ratings', 'imdb-ratings', 'IMDb ratings') returning id`;
+    const title = async (imdb, rtId, name, year, votes) => {
+      const data = { category: 'film', year, rating: 8, ratingCount: votes };
+      await db`insert into items (collection_id, source_id, external_id, kind, title, data)
+               values (${c.id}, ${s.id}, ${`imdb:title:${imdb}`}, 'title', ${name},
+                       ${JSON.stringify(data)}::text::jsonb)`;
+      await db`insert into rt_scores (imdb_id, rt_id, weight, year, title)
+               values (${imdb}, ${rtId}, ${votes}, ${year}, ${name})`;
+    };
+    await title('tt100', 'm/avengers_doomsday', 'Avengers: Doomsday', 2026, 243709);
+    await title('tt200', 'm/inception', 'Inception', 2010, 2903226);
+    await title('tt300', 'm/inception_the_cobol_job', 'Inception: The Cobol Job', 2010, 5000);
+    await title('tt400', 'm/slow_film', 'Slow Film', 2001, 900);
+  });
+
+  test('typing a title reads its page and answers with its Rotten Tomatoes numbers', async () => {
+    rt.forgetReadsNow();
+    const { fetch, asked } = site();
+    // Nothing is scored yet: no Wikidata pass has run and no page has been read.
+    expect((await g.goldilocksReport({ db, q: 'inception' })).total).toBe(0);
+    const found = await g.goldilocksLookup({ db, q: 'Inception', fetch });
+    expect(asked).toEqual(['m/inception', 'm/inception_the_cobol_job']);
+    expect(found.scores.map((s) => [s.id, s.goldilocks, s.critic.via, s.audience.display])).toEqual(
+      [
+        ['tt200', 89, 'Rotten Tomatoes', '91%'],
+        ['tt300', 89, 'Rotten Tomatoes', '91%'],
+      ],
+    );
+    // Asked again, nothing is read again: once is enough until the slow reader's turn.
+    await g.goldilocksLookup({ db, q: 'inception', fetch });
+    expect(asked).toHaveLength(2);
+    // A game by that name is not a film, and a ranking with no title reads nothing.
+    await g.goldilocksLookup({ db, q: 'doomsday', kind: 'game', fetch });
+    await g.goldilocksLookup({ db, sort: 'newest', fetch });
+    expect(asked).toHaveLength(2);
+  });
+
+  test("opening a title's page reads it once", async () => {
+    rt.forgetReadsNow();
+    const { fetch, asked } = site();
+    const item = { collection_slug: 'screen', external_id: 'tmdb:1', data: { imdbId: 'tt100' } };
+    const score = await g.goldilocksFresh(item, { db, fetch });
+    expect([
+      score.goldilocks,
+      score.critic.display,
+      score.audience.display,
+      score.audience.via,
+    ]).toEqual([59.5, '39%', '80%', 'Rotten Tomatoes']);
+    expect((await g.goldilocksFresh(item, { db, fetch })).goldilocks).toBe(59.5);
+    expect(asked).toEqual(['m/avengers_doomsday']);
+    // A row that is not a film or a show asks for nothing.
+    expect(
+      await g.goldilocksFresh({ collection_slug: 'books', data: {} }, { db, fetch }),
+    ).toBeNull();
+    expect(asked).toHaveLength(1);
+  });
+
+  test('a slow page costs the reader nothing and does not bench the title', async () => {
+    rt.forgetReadsNow();
+    const { fetch, asked } = site();
+    const found = await g.goldilocksLookup({ db, q: 'slow film', fetch });
+    expect(asked).toEqual(['m/slow_film']);
+    expect(found.total).toBe(0);
+    const [row] = await db`select status, fetched_at, fails from rt_scores where imdb_id = 'tt400'`;
+    expect([row.status, row.fetched_at, row.fails]).toEqual(['new', null, 0]);
+  });
+
+  test('refused or over the cap, nobody is asked', async () => {
+    rt.forgetReadsNow();
+    await db`insert into rt_scores_hold (one, until, status) values (true, now() + interval '1 hour', 429)`;
+    const held = site();
+    expect(await rt.readNow({ db, fetch: held.fetch, ids: ['tt400'] })).toEqual({
+      ids: [],
+      held: true,
+    });
+    expect(held.asked).toEqual([]);
+    await db`delete from rt_scores_hold`;
+
+    // More unread titles than a minute allows, asked for as fast as a script can.
+    const many = Array.from(
+      { length: rt.NOW_PER_MINUTE + 15 },
+      (_, i) => `tt7${String(i).padStart(4, '0')}`,
+    );
+    for (const id of many)
+      await db`insert into rt_scores (imdb_id, rt_id, weight, title) values (${id}, ${`m/x_${id}`}, 1, 'X')`;
+    const flood = site();
+    let read = 0;
+    for (let i = 0; i < many.length; i += 20) {
+      const ids = many.slice(i, i + 20);
+      const out = await rt.readNow({
+        db,
+        fetch: flood.fetch,
+        ids,
+        max: 20,
+        gapMs: 0,
+        budgetMs: 60_000,
+      });
+      read += out.ids.length;
+    }
+    expect(read).toBe(rt.NOW_PER_MINUTE);
+    expect(flood.asked).toHaveLength(rt.NOW_PER_MINUTE);
+  });
+});

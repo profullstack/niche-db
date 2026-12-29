@@ -88,7 +88,7 @@ export async function seedRtTitles({ db = sql, fetch = globalThis.fetch, log } =
   for (let i = 0; i < all.length; i += BATCH) {
     const wanted = all.slice(i, i + BATCH).map((id) => `imdb:title:${id}`);
     const items = await db`
-      select external_id, data->>'ratingCount' as votes, data->>'year' as year
+      select external_id, title, data->>'ratingCount' as votes, data->>'year' as year
         from items
        where source_id = ${source.id} and external_id = any(${pgArray(wanted)}::text[])`;
     const rows = items.map((item) => {
@@ -99,16 +99,18 @@ export async function seedRtTitles({ db = sql, fetch = globalThis.fetch, log } =
         rt_id: ids.get(imdb),
         weight: Math.min(2_000_000_000, Number(item.votes) || 0),
         year: year >= 1870 && year <= 2200 ? year : null,
+        title: String(item.title ?? '').slice(0, 500) || null,
       };
     });
     if (!rows.length) continue;
     await db`
-      insert into rt_scores (imdb_id, rt_id, weight, year)
+      insert into rt_scores (imdb_id, rt_id, weight, year, title)
       select r.* from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb)
-                 as r(imdb_id text, rt_id text, weight int, year int)
+                 as r(imdb_id text, rt_id text, weight int, year int, title text)
       on conflict (imdb_id) do update set
         weight = excluded.weight,
         year = excluded.year,
+        title = excluded.title,
         next_at = case when rt_scores.rt_id <> excluded.rt_id then now() else rt_scores.next_at end,
         rt_id = excluded.rt_id`;
     listed += rows.length;
@@ -177,7 +179,60 @@ async function held(db, now) {
 }
 
 /**
- * Read up to `limit` due pages, the best-known first, `gapMs` apart.
+ * Read one title's page and write down what it said.
+ *
+ * Answers 'ok', 'gone', 'failed' or 'refused'. A refusal (403, 429) holds
+ * everything off for a day. `soft` is for a read a person is waiting on: a
+ * failure then writes nothing, so a slow moment does not bench the title for
+ * a month, and the slow reader gets to it in its own time.
+ */
+async function readOne(db, row, { fetch, now, log, timeoutMs = FETCH_TIMEOUT_MS, soft = false }) {
+  let card = null;
+  let failure = null;
+  try {
+    if (!RT_ID.test(row.rt_id)) throw new Error('not a title page id');
+    const res = await fetch(`${RT}/${row.rt_id}`, {
+      headers: { accept: 'text/html', 'user-agent': USER_AGENT },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (res.status === 403 || res.status === 429) {
+      const until = new Date(now() + HOLD_MS).toISOString();
+      await db`
+        insert into rt_scores_hold (one, until, status)
+        values (true, ${until}::timestamptz, ${res.status})
+        on conflict (one) do update set until = excluded.until, status = excluded.status`;
+      log?.(`[rt-scores] refused with ${res.status}; nothing more is asked until ${until}`);
+      return 'refused';
+    }
+    if (res.ok) card = parseScorecard(await res.text());
+    else if (res.status !== 404 && res.status !== 410) failure = `answered ${res.status}`;
+  } catch (err) {
+    failure = err?.name === 'TimeoutError' ? 'timed out' : (err?.message ?? 'failed');
+  }
+  const at = new Date(now()).toISOString();
+  if (card) {
+    await db`
+      update rt_scores set
+        critic = ${card.critic}, critic_count = ${card.critic_count},
+        audience = ${card.audience}, audience_count = ${card.audience_count},
+        status = 'ok', fails = 0, fetched_at = ${at}::timestamptz,
+        next_at = ${nextAfter({ year: row.year, now: now() }).toISOString()}::timestamptz
+      where imdb_id = ${row.imdb_id}`;
+    return 'ok';
+  }
+  if (failure && soft) return 'failed';
+  // Gone, shapeless or failed: left alone for a month. The last scores read stay as they are.
+  await db`
+    update rt_scores set
+      status = ${failure ? 'error' : 'gone'}, fails = least(fails + 1, 100),
+      fetched_at = ${at}::timestamptz,
+      next_at = ${new Date(now() + SETTLED_EVERY_MS).toISOString()}::timestamptz
+    where imdb_id = ${row.imdb_id}`;
+  return failure ? 'failed' : 'gone';
+}
+
+/**
+ * Read up to `limit` due pages, `gapMs` apart.
  *
  * A refusal ends the batch and holds off for a day. A page that is gone, a
  * page with no scorecard and a failure are each written down and left for a
@@ -207,57 +262,101 @@ export async function readRtBatch({
      limit ${Math.max(1, Math.min(1000, Math.floor(limit)))}`;
   for (const [n, row] of due.entries()) {
     if (n) await wait(gapMs);
-    out.read++;
-    let res;
-    let card = null;
-    let failure = null;
-    try {
-      if (!RT_ID.test(row.rt_id)) throw new Error('not a title page id');
-      res = await fetch(`${RT}/${row.rt_id}`, {
-        headers: { accept: 'text/html', 'user-agent': USER_AGENT },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-      if (res.status === 403 || res.status === 429) {
-        const until = new Date(now() + HOLD_MS).toISOString();
-        await db`
-          insert into rt_scores_hold (one, until, status)
-          values (true, ${until}::timestamptz, ${res.status})
-          on conflict (one) do update set until = excluded.until, status = excluded.status`;
-        log?.(`[rt-scores] refused with ${res.status}; nothing more is asked until ${until}`);
-        out.read--;
-        out.refused = true;
-        return out;
-      }
-      if (res.ok) card = parseScorecard(await res.text());
-      else if (res.status !== 404 && res.status !== 410) failure = `answered ${res.status}`;
-    } catch (err) {
-      failure = err?.name === 'TimeoutError' ? 'timed out' : (err?.message ?? 'failed');
+    const result = await readOne(db, row, { fetch, now, log });
+    if (result === 'refused') {
+      out.refused = true;
+      return out;
     }
-    const at = new Date(now()).toISOString();
-    if (card) {
+    out.read++;
+    if (result === 'ok') {
       out.ok++;
       out.ids.push(row.imdb_id);
-      await db`
-        update rt_scores set
-          critic = ${card.critic}, critic_count = ${card.critic_count},
-          audience = ${card.audience}, audience_count = ${card.audience_count},
-          status = 'ok', fails = 0, fetched_at = ${at}::timestamptz,
-          next_at = ${nextAfter({ year: row.year, now: now() }).toISOString()}::timestamptz
-        where imdb_id = ${row.imdb_id}`;
-    } else {
-      // Gone, shapeless or failed: left alone for a month. The last scores read stay as they are.
-      if (failure) out.failed++;
-      else out.gone++;
-      await db`
-        update rt_scores set
-          status = ${failure ? 'error' : 'gone'}, fails = least(fails + 1, 100),
-          fetched_at = ${at}::timestamptz,
-          next_at = ${new Date(now() + SETTLED_EVERY_MS).toISOString()}::timestamptz
-        where imdb_id = ${row.imdb_id}`;
-    }
+    } else if (result === 'gone') out.gone++;
+    else out.failed++;
   }
   if (out.read) log?.(`[rt-scores] ${JSON.stringify({ ...out, ids: out.ids.length })}`);
   return out;
+}
+
+/** A read a person is waiting on gets three seconds, not ten. */
+const NOW_TIMEOUT_MS = 3000;
+/** No more on-demand reads than this in a minute, whoever is asking and however fast. */
+export const NOW_PER_MINUTE = 60;
+const spent = [];
+const mayReadNow = (at) => {
+  while (spent.length && at - spent[0] >= 60_000) spent.shift();
+  if (spent.length >= NOW_PER_MINUTE) return false;
+  spent.push(at);
+  return true;
+};
+/** For tests: forget the reads of the last minute. */
+export const forgetReadsNow = () => {
+  spent.length = 0;
+};
+
+/**
+ * Read these titles' pages now, because someone is looking at them: the ones
+ * that have a page and have never been read, the best-known first, `max` at
+ * most and inside `budgetMs`. A title already read is not read again here; the
+ * slow reader keeps it fresh. Answers the ids it read, for `rollupRead`.
+ *
+ * A person typing a film's name should get Rotten Tomatoes' numbers for it,
+ * not a stand-in and a promise that the reader will reach it on Thursday.
+ */
+export async function readNow({
+  db = sql,
+  fetch = globalThis.fetch,
+  ids = [],
+  max = 5,
+  budgetMs = 4000,
+  gapMs = 250,
+  now = () => Date.now(),
+  log,
+} = {}) {
+  const wanted = [...new Set(ids)].filter((id) => /^tt\d+$/.test(id)).slice(0, 50);
+  if (!wanted.length) return { ids: [] };
+  const rows = await db`
+    select imdb_id, rt_id, year
+      from rt_scores
+     where imdb_id = any(${pgArray(wanted)}::text[]) and fetched_at is null
+     order by weight desc, imdb_id
+     limit ${Math.max(1, Math.min(20, Math.floor(max)))}`;
+  if (!rows.length) return { ids: [] };
+  if (await held(db, now())) return { ids: [], held: true };
+  const started = now();
+  const read = [];
+  for (const [n, row] of rows.entries()) {
+    if (now() - started > budgetMs || !mayReadNow(now())) break;
+    if (n) await wait(gapMs);
+    const result = await readOne(db, row, {
+      fetch,
+      now,
+      log,
+      timeoutMs: NOW_TIMEOUT_MS,
+      soft: true,
+    });
+    if (result === 'refused') break;
+    if (result === 'ok') read.push(row.imdb_id);
+  }
+  return { ids: read };
+}
+
+/**
+ * The titles a search for `term` means, that have a page nobody has read yet:
+ * by the words in the title, the best-known first.
+ */
+export async function unreadMatching({ db = sql, term, limit = 5 } = {}) {
+  const words = String(term ?? '')
+    .trim()
+    .slice(0, 100);
+  if (words.length < 2) return [];
+  const like = `%${words.replace(/[\\%_]/g, '\\$&')}%`;
+  const rows = await db`
+    select imdb_id from rt_scores
+     where fetched_at is null and title ilike ${like}
+     order by weight desc, imdb_id
+     limit ${Math.max(1, Math.min(20, Math.floor(limit)))}`;
+  return rows.map((r) => r.imdb_id);
 }
 
 /**

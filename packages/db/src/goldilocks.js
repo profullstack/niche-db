@@ -1,6 +1,6 @@
 import { sql } from './index.js';
 import { pgArray } from './queries.js';
-import { rtScoresByImdb } from './rt-scores.js';
+import { readNow, rtScoresByImdb, unreadMatching } from './rt-scores.js';
 
 /**
  * The Goldilocks Score: the critic score and the audience score of a film, a
@@ -621,6 +621,50 @@ export async function goldilocksOf(item, { db = sql } = {}) {
   if (!key) return null;
   const [row] = await db`select * from goldilocks_scores where key = ${key}`;
   return row ? scoreOut(row) : null;
+}
+
+/**
+ * Read these titles' Rotten Tomatoes pages now if nobody has yet, and score
+ * them. Never the reason a page fails: whatever goes wrong, the caller carries
+ * on with what is already stored.
+ */
+async function readAndScore({ db, fetch, ids, max, log }) {
+  try {
+    const { ids: read } = await readNow({ db, fetch, ids, max, log });
+    if (read.length) await rollupRead({ db, ids: read });
+    return read.length;
+  } catch (err) {
+    log?.(`[goldilocks] on-demand read failed: ${err?.message}`);
+    return 0;
+  }
+}
+
+/**
+ * The score of an item someone is looking at. A film or a show whose Rotten
+ * Tomatoes page has never been read is read first, so the page they opened
+ * shows Rotten Tomatoes' numbers and not a stand-in.
+ */
+export async function goldilocksFresh(item, { db = sql, fetch, log } = {}) {
+  const key = keyOf(item);
+  if (key?.startsWith('imdb:'))
+    await readAndScore({ db, fetch, ids: [key.slice('imdb:'.length)], max: 1, log });
+  return goldilocksOf(item, { db });
+}
+
+/**
+ * The ranking as a person asks for it. When they typed a title, the films and
+ * shows of that name whose pages have never been read are read first (five at
+ * most), so the answer has Rotten Tomatoes' numbers for the film they meant,
+ * including one that had no score at all until now.
+ */
+export async function goldilocksLookup({ fetch, log, ...opts } = {}) {
+  const db = opts.db ?? sql;
+  const term = String(opts.q ?? '').trim();
+  if (term && opts.kind !== 'game') {
+    const ids = await unreadMatching({ db, term, limit: 5 }).catch(() => []);
+    if (ids.length) await readAndScore({ db, fetch, ids, max: 5, log });
+  }
+  return goldilocksReport(opts);
 }
 
 /** The score filed under a public id, or null: what a badge on someone else's page asks for. */

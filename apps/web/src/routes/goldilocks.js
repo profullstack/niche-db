@@ -1,5 +1,5 @@
 import { config } from '@nichedb/config';
-import { goldilocksById, goldilocksNew, goldilocksReport } from '@nichedb/db/goldilocks';
+import { goldilocksById, goldilocksLookup, goldilocksNew } from '@nichedb/db/goldilocks';
 import { badgePath, badgeSvg } from '../lib/goldilocks-badge.js';
 import { render } from '../lib/http.js';
 import { GoldilocksEmbed, GoldilocksPage } from '../views/goldilocks.jsx';
@@ -23,7 +23,7 @@ const LATEST_TTL_MS = 15 * 60_000;
 /** `report`, `byId` and `latest` are injectable so a test can hand them a fake store. */
 export function registerGoldilocks(
   app,
-  { report = goldilocksReport, byId = goldilocksById, latest = goldilocksNew } = {},
+  { report = goldilocksLookup, byId = goldilocksById, latest = goldilocksNew } = {},
 ) {
   let kept = { at: 0, value: null };
   const newest = async () => {
