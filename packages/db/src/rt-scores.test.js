@@ -83,6 +83,13 @@ describe('the list, the batches and the score', () => {
   let db;
   const NOW = Date.parse('2026-12-29T12:00:00Z');
   const now = () => NOW;
+  /**
+   * A new row is due from the database's clock, not from `now`. Pin the rows a
+   * test adds to the test's day, or every read finds nothing due once the real
+   * date has passed NOW.
+   */
+  const dueNow = () =>
+    db`update rt_scores set next_at = ${new Date(NOW).toISOString()}::timestamptz where status = 'new'`;
   const row = async (imdb) => (await db`select * from rt_scores where imdb_id = ${imdb}`)[0];
 
   /** Wikidata answering the id list, padded past MIN_IDS with titles we hold nothing for. */
@@ -142,6 +149,7 @@ describe('the list, the batches and the score', () => {
       wikidata: rt.MIN_IDS + 4,
       listed: 4,
     });
+    await dueNow();
     const rows =
       await db`select imdb_id, rt_id, weight, status from rt_scores order by weight desc`;
     expect(rows.map((r) => [r.imdb_id, r.rt_id, r.weight, r.status])).toEqual([
@@ -241,6 +249,7 @@ describe('the list, the batches and the score', () => {
                ('tt701', 'm/new_and_small', 50, 2026),
                ('tt702', 'm/last_year', 10, 2025),
                ('tt703', 'm/undated', 9000000, null)`;
+    await dueNow();
     const asked = [];
     const site = async (url) => {
       asked.push(String(url).split('/').pop());
@@ -313,6 +322,7 @@ describe('the list, the batches and the score', () => {
 
   test('refused once, nothing more is asked for a day', async () => {
     await db`insert into rt_scores (imdb_id, rt_id, weight) values ('tt500', 'm/first', 9), ('tt600', 'm/second', 8)`;
+    await dueNow();
     let asked = 0;
     const said = [];
     const refusing = async () => {

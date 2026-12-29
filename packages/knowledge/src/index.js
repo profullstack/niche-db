@@ -85,6 +85,7 @@ export const RESERVED_NICHE_SLUGS = new Set([
   'phones',
   'population',
   'prices',
+  'pricing',
   'privacy',
   'products',
   'pro',
