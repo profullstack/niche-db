@@ -297,7 +297,8 @@ describe('the rollup and the report', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('image/svg+xml');
     expect(res.headers.get('access-control-allow-origin')).toBe('*');
-    expect(res.headers.get('cache-control')).toContain('max-age=3600');
+    // Five minutes: a score changes when its title's page is read, and the picture must follow.
+    expect(res.headers.get('cache-control')).toContain('max-age=300');
     const svg = await res.text();
     expect(svg).toStartWith('<svg xmlns="http://www.w3.org/2000/svg"');
     expect(svg).toContain('>74.5%<');
@@ -324,6 +325,9 @@ describe('the rollup and the report', () => {
 
     const html = await (await app.request('/goldilocks?q=doomsday')).text();
     expect(html).toContain('Put this score on your site');
+    // Our own page asks for the badge under an address that changes with the numbers,
+    // so a browser holding the old picture fetches the new one; the address to paste stays plain.
+    expect(html).toContain('<img src="/goldilocks/badge/tt100.svg?v=59.5-39-80"');
     // Every number names its source where a reader can see it, and a critic score its month.
     expect(html).toContain('Critics: Tomatometer, Jan 2026 · Audience: Popcornmeter');
     // On a row of its own across the table, so it wraps at full width on a phone.

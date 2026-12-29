@@ -71,14 +71,16 @@ export function registerGoldilocks(
   });
 
   /*
-   * The badge. Any origin may show it, and it is cached for an hour: the scores
-   * change once a day. A title with no score still answers with an image (a grey
-   * "no score"), under 404 so nothing mistakes it for one.
+   * The badge. Any origin may show it, and it is cached for five minutes: a
+   * score changes the moment its title's Rotten Tomatoes page is read, and an
+   * hour of the old picture on somebody's site is an hour of the wrong number.
+   * A title with no score still answers with an image (a grey "no score"),
+   * under 404 so nothing mistakes it for one.
    */
   app.get('/goldilocks/badge/:file{[A-Za-z0-9-]+\\.svg}', async (c) => {
     const score = await byId(c.req.param('file').slice(0, -'.svg'.length));
     c.header('content-type', 'image/svg+xml; charset=utf-8');
-    c.header('cache-control', score ? 'public, max-age=3600' : 'public, max-age=300');
+    c.header('cache-control', 'public, max-age=300');
     c.header('access-control-allow-origin', '*');
     c.header('cross-origin-resource-policy', 'cross-origin');
     c.header('x-content-type-options', 'nosniff');

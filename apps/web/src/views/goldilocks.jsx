@@ -1,5 +1,5 @@
 import { config } from '@nichedb/config';
-import { badgeLabel, badgePath, badgeSnippet } from '../lib/goldilocks-badge.js';
+import { badgeLabel, badgeSnippet, badgeSrc } from '../lib/goldilocks-badge.js';
 import { Num, Relative } from './components.jsx';
 import { Layout } from './Layout.jsx';
 
@@ -126,7 +126,7 @@ export const BadgeSnippet = ({ score, open = false }) => {
     <details class="panel" open={open}>
       <summary>Put this score on your site</summary>
       <p>
-        <img src={badgePath(score.id)} alt={badgeLabel(score)} height="20" />
+        <img src={badgeSrc(score)} alt={badgeLabel(score)} height="20" />
       </p>
       <p class="small muted">
         Paste this where the badge should show. It follows the score, so there is nothing to keep up
