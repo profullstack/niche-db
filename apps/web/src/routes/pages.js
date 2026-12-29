@@ -25,6 +25,7 @@ import {
   SearchPage,
 } from '../views/pages.jsx';
 import { PoliceCoveragePage } from '../views/police-coverage.jsx';
+import { pricingRedirect } from './pricing.js';
 
 /**
  * What a free reader gets where a members-only collection would be.
@@ -81,6 +82,8 @@ export function registerPages(app) {
     return c.redirect(`/c/crime?${params}`, 302);
   });
   app.get('/rings', (c) => c.redirect('/c/webrings', 301));
+  // Prices are on /pro; see ./pricing.js.
+  app.get('/pricing', pricingRedirect);
 
   app.get('/c/crime/coverage', async (c) =>
     c.html(
