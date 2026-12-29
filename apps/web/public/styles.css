@@ -1501,6 +1501,19 @@ table.kv td {
   padding: 0.3rem 0;
   word-break: break-word;
 }
+/* An item's facts (lib/seo.js): a short table under the summary, not the width of the page. */
+table.kv.facts {
+  width: auto;
+  margin: 0.75rem 0 1rem;
+}
+table.kv.facts caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.25rem;
+}
+table.kv.facts th {
+  padding-right: 1.25rem;
+}
 
 /* A source's config: lists folded under a count, never one line of JSON. */
 .source-config details {

@@ -4,6 +4,7 @@ import { bundledTemplate, latestTemplate, renderFooter } from '@profullstack/foo
 import { raw } from 'hono/html';
 import { assetUrl } from '../lib/asset-version.js';
 import { currentModules } from '../lib/modules.js';
+import { clamp, ldJson } from '../lib/seo.js';
 
 const faviconFor = (user) => {
   const icon = appIconFor({ plan: currentModules().plan, icon: user?.premium_icon });
@@ -58,6 +59,12 @@ const ProfullstackFooter = () => {
   return raw(renderFooter(footerTemplate, FOOTER));
 };
 
+const DEFAULT_DESCRIPTION =
+  'An open, ever-growing database of real-time data. Follow a feed, get told. Web, RSS, API, CLI and MCP.';
+
+/** The one description every tag about this page carries, cut to what a result shows. */
+const descriptionOf = (props) => clamp(props.description) || DEFAULT_DESCRIPTION;
+
 export const Layout = (props) => (
   <html
     lang="en"
@@ -71,15 +78,17 @@ export const Layout = (props) => (
           ? `${props.title} · ${config.siteName}`
           : `${config.siteName} — sources in, feeds out`}
       </title>
+      <meta name="description" content={descriptionOf(props)} />
+      <meta name="theme-color" content="#12161f" />
+      {/* A page that may be listed may be quoted at length and shown with its picture. */}
       <meta
-        name="description"
+        name="robots"
         content={
-          props.description ??
-          'An open, ever-growing database of real-time data. Follow a feed, get told. Web, RSS, API, CLI and MCP.'
+          props.noindex
+            ? 'noindex'
+            : 'max-snippet:-1, max-image-preview:large, max-video-preview:-1'
         }
       />
-      <meta name="theme-color" content="#12161f" />
-      {props.noindex ? <meta name="robots" content="noindex" /> : null}
       <link rel="manifest" href="/manifest.webmanifest" />
       <link
         rel="icon"
@@ -121,10 +130,20 @@ export const Layout = (props) => (
         <link rel="canonical" href={`${config.siteUrl}${props.canonical}`} />
       ) : null}
       {props.openprofile ? <link rel="openprofile" href={props.openprofile} /> : null}
+      <meta property="og:site_name" content={config.siteName} />
       <meta property="og:title" content={props.title ?? config.siteName} />
-      <meta property="og:type" content="website" />
-      {props.description ? <meta property="og:description" content={props.description} /> : null}
-      {/* A page with a picture of its own (a site record's) shows it; every other page shows the mark. */}
+      <meta property="og:type" content={props.ogType ?? 'website'} />
+      {props.canonical ? (
+        <meta property="og:url" content={`${config.siteUrl}${props.canonical}`} />
+      ) : null}
+      <meta property="og:description" content={descriptionOf(props)} />
+      {props.ogType === 'article' && props.published ? (
+        <meta property="article:published_time" content={props.published} />
+      ) : null}
+      {props.ogType === 'article' && props.modified ? (
+        <meta property="article:modified_time" content={props.modified} />
+      ) : null}
+      {/* A page with a picture of its own (an item's, a site record's) shows it; every other page shows the mark. */}
       <meta
         property="og:image"
         content={props.image ?? `${config.siteUrl}/icons/icon-512x512.png`}
@@ -133,6 +152,19 @@ export const Layout = (props) => (
         name="twitter:card"
         content={props.image && props.imageWide ? 'summary_large_image' : 'summary'}
       />
+      <meta name="twitter:title" content={props.title ?? config.siteName} />
+      <meta name="twitter:description" content={descriptionOf(props)} />
+      <meta
+        name="twitter:image"
+        content={props.image ?? `${config.siteUrl}/icons/icon-512x512.png`}
+      />
+      {/* schema.org for the page (lib/seo.js). ldJson leaves nothing that could close the tag. */}
+      {props.jsonLd ? (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: ldJson(props.jsonLd) }}
+        />
+      ) : null}
       {config.analytics.enabled && currentModules().tracking ? (
         <script
           src="https://crawlproof.com/stats.js"

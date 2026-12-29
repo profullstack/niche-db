@@ -10,6 +10,7 @@ import { COLUMNS as PROFILE_COLUMNS, renderProfileFields } from '@profullstack/p
 import { raw } from 'hono/html';
 import { coinpayConfig } from '../lib/coinpay-signin.js';
 import { currentModules } from '../lib/modules.js';
+import { collectionSeo, itemSeo, siteJsonLd } from '../lib/seo.js';
 import { WhereToBuy } from './books.jsx';
 import {
   Credit,
@@ -36,7 +37,7 @@ import { AwardForm, AwardPills, PlanBadge } from './premium.jsx';
 const coinpayEnabled = () => Boolean(coinpayConfig(config.siteUrl));
 
 export const Landing = ({ user, stats, collections, latest, feeds }) => (
-  <Layout user={user} canonical="/">
+  <Layout user={user} canonical="/" jsonLd={siteJsonLd()}>
     <section class="hero">
       <h1>Sources in. Feeds out.</h1>
       <p class="lede">
@@ -106,6 +107,7 @@ export const CollectionPage = ({
     title={collection.name}
     description={collection.description}
     canonical={`/c/${collection.slug}`}
+    jsonLd={collectionSeo(collection).jsonLd}
   >
     <h1>{collection.name}</h1>
     <p class="lede">{collection.description}</p>
@@ -387,148 +389,175 @@ export const ItemPage = ({
   awardCounts = [],
   awards = [],
   balance = 0,
-}) => (
-  <Layout
-    user={user}
-    title={item.title}
-    description={item.summary ?? item.title}
-    canonical={`/i/${item.id}`}
-  >
-    <p class="crumb">
-      <a href={`/c/${item.collection_slug}`}>{item.collection_name}</a> ›{' '}
-      <a href={`/s/${item.source_slug}`}>{item.source_name}</a>
-    </p>
-    <article class="detail">
-      {item.image_url ? <img class="hero-img" src={item.image_url} alt="" /> : null}
-      <h1>{item.title}</h1>
-      <p class="item-meta">
-        <When item={item} /> · <span class="kind">{item.kind}</span>
-        {item.url ? (
-          <>
-            {' · '}
-            <a href={item.url} rel="noopener nofollow">
-              {safeHost(item.url)} ↗
-            </a>
-          </>
-        ) : null}
-        <RelatedLink related={item.data?.related} />
-        <Credit item={item} />
+}) => {
+  // The head and the facts table are made of the same values (lib/seo.js).
+  const seo = itemSeo(item, { goldilocks });
+  return (
+    <Layout
+      user={user}
+      title={seo.title}
+      description={seo.description}
+      canonical={`/i/${item.id}`}
+      image={seo.image}
+      imageWide={seo.imageWide}
+      ogType={seo.ogType}
+      published={seo.published}
+      modified={seo.modified}
+      jsonLd={seo.jsonLd}
+    >
+      <p class="crumb">
+        <a href={`/c/${item.collection_slug}`}>{item.collection_name}</a> ›{' '}
+        <a href={`/s/${item.source_slug}`}>{item.source_name}</a>
       </p>
-      {item.summary ? <p class="lede">{item.summary}</p> : null}
-      {item.kind === 'police-update' ? (
-        <p class="muted">
-          Published by {item.data?.publisher}. This is a police announcement. The date is its
-          publication time; the geographic location is the Census reference point for{' '}
-          {item.data?.jurisdiction}. The incident time and exact location are not supplied here.
-        </p>
-      ) : null}
-      {goldilocks ? <GoldilocksBlock score={goldilocks} /> : null}
-      <AwardPills counts={awardCounts} />
-      <AwardForm
-        targetType="item"
-        targetId={item.id}
-        awards={awards}
-        plan={plan}
-        balance={balance}
-      />
-      <Tags tags={item.tags} collection={item.collection_slug} limit={40} />
-      <EnrichmentBlocks
-        enrichment={Object.fromEntries(
-          Object.entries(item.enrichment ?? {}).filter(([k]) => !enrichers || enrichers.has(k)),
-        )}
-      />
-      {item.kind === 'book' && item.collection_slug === 'books' ? <WhereToBuy item={item} /> : null}
-      {item.data?.exit ? <WayInOut data={item.data} /> : null}
-      {item.kind === 'scanner-stream' ? (
-        <section>
-          <h2>Listen live</h2>
-          <p>{item.data?.location_label ?? item.data?.jurisdiction ?? ''}</p>
-          {item.data?.directory_present === false ? (
-            <p>This scanner is no longer listed.</p>
-          ) : (
-            <p>
-              <a href={item.data?.player_url ?? item.url} rel="noopener nofollow">
-                Open scanner player ↗
+      <article class="detail">
+        {item.image_url ? <img class="hero-img" src={item.image_url} alt="" /> : null}
+        <h1>{item.title}</h1>
+        <p class="item-meta">
+          <When item={item} /> · <span class="kind">{item.kind}</span>
+          {item.url ? (
+            <>
+              {' · '}
+              <a href={item.url} rel="noopener nofollow">
+                {safeHost(item.url)} ↗
               </a>
-              {item.data?.stream_url ? (
-                <>
-                  {' '}
-                  ·{' '}
-                  <a href={item.data.stream_url} rel="noopener nofollow">
-                    Open audio stream ↗
-                  </a>
-                </>
-              ) : null}
-              {item.data?.playlist_url ? (
-                <>
-                  {' '}
-                  ·{' '}
-                  <a href={item.data.playlist_url} rel="noopener nofollow">
-                    Media-player playlist ↗
-                  </a>
-                </>
-              ) : null}
-            </p>
-          )}
-          {item.data?.directory_url ? (
-            <p class="small muted">
-              Source: <a href={item.data.directory_url}>ProScan public directory</a>. Audio comes
-              directly from the scanner operator.
-            </p>
+            </>
           ) : null}
-        </section>
-      ) : null}
-      {nearby !== null ? (
-        <section>
-          <h2>Reported incidents in scanner coverage</h2>
-          <p>
-            Geographic context, not verified links to these radio transmissions. Source locations
-            may be approximate or anonymised.
-          </p>
-          <p class="small muted">
-            Coverage: {item.data?.coverage_basis ?? 'unknown'}. Most recent available reports; an
-            empty list does not mean no crime.
-          </p>
-          {item.data?.stream_reuse_allowed && item.data?.stream_url ? (
-            <audio controls preload="none" src={item.data.stream_url}>
-              <track kind="captions" />
-              Your browser does not support audio playback.
-            </audio>
-          ) : null}
-          <form method="get" action={`/i/${item.id}`} class="filters">
-            {Object.entries(geoParams(contextOptions))
-              .filter(([key]) => !['from', 'to'].includes(key))
-              .map(([key, value]) => (
-                <input key={key} type="hidden" name={key} value={value} />
+          <RelatedLink related={item.data?.related} />
+          <Credit item={item} />
+        </p>
+        {item.summary ? <p class="lede">{item.summary}</p> : null}
+        {/* What the item is, in words a reader or an answer engine can lift: the head says the same. */}
+        {seo.facts.length ? (
+          <table class="kv facts">
+            <caption>At a glance</caption>
+            <tbody>
+              {seo.facts.map(([label, value]) => (
+                <tr>
+                  <th scope="row">{label}</th>
+                  <td>{value}</td>
+                </tr>
               ))}
-            <label>
-              From <input type="date" name="from" value={contextOptions.from?.slice(0, 10) ?? ''} />
-            </label>
-            <label>
-              Before <input type="date" name="to" value={contextOptions.to?.slice(0, 10) ?? ''} />
-            </label>
-            <button type="submit">Filter reports</button>
-          </form>
-          <ItemList items={nearby} />
-          <a
-            href={locationLink(
-              `/api/v1/items/${item.id}/nearby-crime`,
-              Object.fromEntries(Object.entries(contextOptions).filter(([, v]) => v !== null)),
+            </tbody>
+          </table>
+        ) : null}
+        {item.kind === 'police-update' ? (
+          <p class="muted">
+            Published by {item.data?.publisher}. This is a police announcement. The date is its
+            publication time; the geographic location is the Census reference point for{' '}
+            {item.data?.jurisdiction}. The incident time and exact location are not supplied here.
+          </p>
+        ) : null}
+        {goldilocks ? <GoldilocksBlock score={goldilocks} /> : null}
+        <AwardPills counts={awardCounts} />
+        <AwardForm
+          targetType="item"
+          targetId={item.id}
+          awards={awards}
+          plan={plan}
+          balance={balance}
+        />
+        <Tags tags={item.tags} collection={item.collection_slug} limit={40} />
+        <EnrichmentBlocks
+          enrichment={Object.fromEntries(
+            Object.entries(item.enrichment ?? {}).filter(([k]) => !enrichers || enrichers.has(k)),
+          )}
+        />
+        {item.kind === 'book' && item.collection_slug === 'books' ? (
+          <WhereToBuy item={item} />
+        ) : null}
+        {item.data?.exit ? <WayInOut data={item.data} /> : null}
+        {item.kind === 'scanner-stream' ? (
+          <section>
+            <h2>Listen live</h2>
+            <p>{item.data?.location_label ?? item.data?.jurisdiction ?? ''}</p>
+            {item.data?.directory_present === false ? (
+              <p>This scanner is no longer listed.</p>
+            ) : (
+              <p>
+                <a href={item.data?.player_url ?? item.url} rel="noopener nofollow">
+                  Open scanner player ↗
+                </a>
+                {item.data?.stream_url ? (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <a href={item.data.stream_url} rel="noopener nofollow">
+                      Open audio stream ↗
+                    </a>
+                  </>
+                ) : null}
+                {item.data?.playlist_url ? (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <a href={item.data.playlist_url} rel="noopener nofollow">
+                      Media-player playlist ↗
+                    </a>
+                  </>
+                ) : null}
+              </p>
             )}
-          >
-            Crime context JSON (supports from/to date filters)
-          </a>
-        </section>
-      ) : null}
-      <h2>Data</h2>
-      <pre class="data">{JSON.stringify(item.data, null, 2)}</pre>
-      <p class="small muted">
-        <a href={`/api/v1/items/${item.id}`}>JSON</a> · first seen{' '}
-        <Relative at={item.first_seen_at} /> · id {item.id}
-      </p>
-    </article>
-  </Layout>
-);
+            {item.data?.directory_url ? (
+              <p class="small muted">
+                Source: <a href={item.data.directory_url}>ProScan public directory</a>. Audio comes
+                directly from the scanner operator.
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+        {nearby !== null ? (
+          <section>
+            <h2>Reported incidents in scanner coverage</h2>
+            <p>
+              Geographic context, not verified links to these radio transmissions. Source locations
+              may be approximate or anonymised.
+            </p>
+            <p class="small muted">
+              Coverage: {item.data?.coverage_basis ?? 'unknown'}. Most recent available reports; an
+              empty list does not mean no crime.
+            </p>
+            {item.data?.stream_reuse_allowed && item.data?.stream_url ? (
+              <audio controls preload="none" src={item.data.stream_url}>
+                <track kind="captions" />
+                Your browser does not support audio playback.
+              </audio>
+            ) : null}
+            <form method="get" action={`/i/${item.id}`} class="filters">
+              {Object.entries(geoParams(contextOptions))
+                .filter(([key]) => !['from', 'to'].includes(key))
+                .map(([key, value]) => (
+                  <input key={key} type="hidden" name={key} value={value} />
+                ))}
+              <label>
+                From{' '}
+                <input type="date" name="from" value={contextOptions.from?.slice(0, 10) ?? ''} />
+              </label>
+              <label>
+                Before <input type="date" name="to" value={contextOptions.to?.slice(0, 10) ?? ''} />
+              </label>
+              <button type="submit">Filter reports</button>
+            </form>
+            <ItemList items={nearby} />
+            <a
+              href={locationLink(
+                `/api/v1/items/${item.id}/nearby-crime`,
+                Object.fromEntries(Object.entries(contextOptions).filter(([, v]) => v !== null)),
+              )}
+            >
+              Crime context JSON (supports from/to date filters)
+            </a>
+          </section>
+        ) : null}
+        <h2>Data</h2>
+        <pre class="data">{JSON.stringify(item.data, null, 2)}</pre>
+        <p class="small muted">
+          <a href={`/api/v1/items/${item.id}`}>JSON</a> · first seen{' '}
+          <Relative at={item.first_seen_at} /> · id {item.id}
+        </p>
+      </article>
+    </Layout>
+  );
+};
 
 /**
  * The way in beside the way out, for a plan read off a service's own OpenSaaS
