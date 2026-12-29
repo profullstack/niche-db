@@ -341,6 +341,64 @@ export async function rollupScreen({ db = sql, fetch, waits } = {}) {
 }
 
 /**
+ * Bring the scores of titles whose Rotten Tomatoes page was just read up to
+ * date, without waiting for the daily pass: a page read at 14:00 shows on the
+ * site at 14:00. A read page is the whole answer for its title (both numbers,
+ * or no score), so nothing is asked of Wikidata here.
+ */
+export async function rollupRead({ db = sql, ids = [] } = {}) {
+  const wanted = [...new Set(ids)].filter((id) => /^tt\d+$/.test(id));
+  const source = await sourceId(db, 'imdb-ratings');
+  if (!wanted.length || source === null) return { scored: 0, unscored: 0 };
+  const read = await rtScoresByImdb({ db, ids: wanted });
+  let scored = 0;
+  let unscored = 0;
+  for (let i = 0; i < wanted.length; i += BATCH) {
+    const batch = wanted.slice(i, i + BATCH).filter((id) => read.has(id));
+    if (!batch.length) continue;
+    const items = await db`
+      select id, external_id, title, data->>'category' as category, data->>'year' as year
+        from items
+       where source_id = ${source}
+         and external_id = any(${pgArray(batch.map((id) => `imdb:title:${id}`))}::text[])`;
+    const rows = [];
+    const none = [];
+    for (const item of items) {
+      const imdb = item.external_id.slice('imdb:title:'.length);
+      const halves = screenHalves({ rt: read.get(imdb) });
+      if (!halves) {
+        none.push(`imdb:${imdb}`);
+        continue;
+      }
+      rows.push({
+        key: `imdb:${imdb}`,
+        item_id: Number(item.id),
+        kind: item.category === 'tv' ? 'tv' : 'film',
+        title: item.title,
+        year: Number(item.year) || null,
+        critic: halves.critic.score,
+        critic_by: 'tomatometer',
+        critic_count: halves.critic.count,
+        critic_at: halves.critic.at,
+        critic_via: halves.critic.via,
+        audience: halves.audience.score,
+        audience_by: halves.audience.by,
+        audience_count: halves.audience.count,
+        audience_via: halves.audience.via,
+        more_critics: [],
+      });
+    }
+    await save(db, rows);
+    // Read, and Rotten Tomatoes has only one of the two: the stand-in score goes.
+    if (none.length)
+      await db`delete from goldilocks_scores where key = any(${pgArray(none)}::text[])`;
+    scored += rows.length;
+    unscored += none.length;
+  }
+  return { scored, unscored };
+}
+
+/**
  * The two halves of a film's or a show's score, or null when it has no score.
  *
  * `rt` is what the title's Rotten Tomatoes page said when it was read. Once

@@ -12,8 +12,10 @@ import { pgArray } from './queries.js';
  *   - which titles: Wikidata's Rotten Tomatoes id (P1258) for every IMDb id we
  *     hold ratings for (`seedRtTitles`, daily);
  *   - how: one page at a time with a pause between, under our own name, the
- *     10 second limit of the crawler rule on each, the best-known titles first
- *     (`readRtBatch`, every few minutes);
+ *     10 second limit of the crawler rule on each; this year's and last year's
+ *     titles first, then the best-known (`readRtBatch`, every few minutes).
+ *     `ids` in its answer are the titles it read, so their scores can be
+ *     brought up to date at once (`rollupRead` in goldilocks.js);
  *   - how often: a title in its first two years every three days, an older one
  *     monthly, a page that is gone or that failed monthly too.
  *
@@ -86,24 +88,27 @@ export async function seedRtTitles({ db = sql, fetch = globalThis.fetch, log } =
   for (let i = 0; i < all.length; i += BATCH) {
     const wanted = all.slice(i, i + BATCH).map((id) => `imdb:title:${id}`);
     const items = await db`
-      select external_id, data->>'ratingCount' as votes
+      select external_id, data->>'ratingCount' as votes, data->>'year' as year
         from items
        where source_id = ${source.id} and external_id = any(${pgArray(wanted)}::text[])`;
     const rows = items.map((item) => {
       const imdb = item.external_id.slice('imdb:title:'.length);
+      const year = Number(item.year);
       return {
         imdb_id: imdb,
         rt_id: ids.get(imdb),
         weight: Math.min(2_000_000_000, Number(item.votes) || 0),
+        year: year >= 1870 && year <= 2200 ? year : null,
       };
     });
     if (!rows.length) continue;
     await db`
-      insert into rt_scores (imdb_id, rt_id, weight)
+      insert into rt_scores (imdb_id, rt_id, weight, year)
       select r.* from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb)
-                 as r(imdb_id text, rt_id text, weight int)
+                 as r(imdb_id text, rt_id text, weight int, year int)
       on conflict (imdb_id) do update set
         weight = excluded.weight,
+        year = excluded.year,
         next_at = case when rt_scores.rt_id <> excluded.rt_id then now() else rt_scores.next_at end,
         rt_id = excluded.rt_id`;
     listed += rows.length;
@@ -186,22 +191,20 @@ export async function readRtBatch({
   now = () => Date.now(),
   log,
 } = {}) {
-  const out = { read: 0, ok: 0, gone: 0, failed: 0, refused: false, held: false };
+  const out = { read: 0, ok: 0, gone: 0, failed: 0, refused: false, held: false, ids: [] };
   const hold = await held(db, now());
   if (hold) return { ...out, held: true, until: hold.toISOString() };
-  // The due rows are chosen first and only those are looked up in `items`: the
-  // join is to a table of a hundred and fifty million rows.
+  // Never-read before read-again; among those, a title in its first two years
+  // before the back catalogue (they are the ones being looked up); then the
+  // best-known first.
+  const fresh = new Date(now()).getUTCFullYear() - (FRESH_YEARS - 1);
   const due = await db`
-    select d.imdb_id, d.rt_id, i.data->>'year' as year
-      from (select imdb_id, rt_id, weight, fetched_at, next_at
-              from rt_scores
-             where next_at <= ${new Date(now()).toISOString()}::timestamptz
-             order by (fetched_at is null) desc, weight desc, next_at, imdb_id
-             limit ${Math.max(1, Math.min(1000, Math.floor(limit)))}) d
-      left join items i
-        on i.external_id = 'imdb:title:' || d.imdb_id
-       and i.source_id = (select id from sources where adapter = 'imdb-ratings' order by id limit 1)
-     order by (d.fetched_at is null) desc, d.weight desc, d.next_at, d.imdb_id`;
+    select imdb_id, rt_id, year
+      from rt_scores
+     where next_at <= ${new Date(now()).toISOString()}::timestamptz
+     order by (fetched_at is null) desc, (coalesce(year, 0) >= ${fresh}) desc,
+              weight desc, next_at, imdb_id
+     limit ${Math.max(1, Math.min(1000, Math.floor(limit)))}`;
   for (const [n, row] of due.entries()) {
     if (n) await wait(gapMs);
     out.read++;
@@ -233,6 +236,7 @@ export async function readRtBatch({
     const at = new Date(now()).toISOString();
     if (card) {
       out.ok++;
+      out.ids.push(row.imdb_id);
       await db`
         update rt_scores set
           critic = ${card.critic}, critic_count = ${card.critic_count},
@@ -252,7 +256,7 @@ export async function readRtBatch({
         where imdb_id = ${row.imdb_id}`;
     }
   }
-  if (out.read) log?.(`[rt-scores] ${JSON.stringify(out)}`);
+  if (out.read) log?.(`[rt-scores] ${JSON.stringify({ ...out, ids: out.ids.length })}`);
   return out;
 }
 
@@ -261,8 +265,27 @@ export async function readRtBatch({
  * audience_count, at }`. A title whose page was read and is there (`ok`) is in
  * it even when it has no scores yet, because that is an answer too.
  */
-export async function rtScoresByImdb({ db = sql } = {}) {
+export async function rtScoresByImdb({ db = sql, ids = null } = {}) {
   const map = new Map();
+  const put = (r) =>
+    map.set(r.imdb_id, {
+      critic: r.critic,
+      critic_count: r.critic_count,
+      audience: r.audience,
+      audience_count: r.audience_count,
+      at: r.fetched_at ? new Date(r.fetched_at).toISOString().slice(0, 10) : null,
+    });
+  // A handful of titles just read, asked for by id.
+  if (ids) {
+    for (let i = 0; i < ids.length; i += BATCH) {
+      const rows = await db`
+        select imdb_id, critic, critic_count, audience, audience_count, fetched_at
+          from rt_scores
+         where status = 'ok' and imdb_id = any(${pgArray(ids.slice(i, i + BATCH))}::text[])`;
+      for (const r of rows) put(r);
+    }
+    return map;
+  }
   let after = '';
   for (;;) {
     const page = await db`
@@ -270,14 +293,7 @@ export async function rtScoresByImdb({ db = sql } = {}) {
         from rt_scores
        where status = 'ok' and imdb_id > ${after}
        order by imdb_id limit ${BATCH * 5}`;
-    for (const r of page)
-      map.set(r.imdb_id, {
-        critic: r.critic,
-        critic_count: r.critic_count,
-        audience: r.audience,
-        audience_count: r.audience_count,
-        at: r.fetched_at ? new Date(r.fetched_at).toISOString().slice(0, 10) : null,
-      });
+    for (const r of page) put(r);
     if (page.length < BATCH * 5) break;
     after = page.at(-1).imdb_id;
   }

@@ -80,7 +80,10 @@ export function sourceLine(s, noun = 'reviews') {
   const n = s.reviews ?? s.ratings;
   return [
     s.by,
-    n ? `${Number(n).toLocaleString('en-US')} ${noun}` : null,
+    // Rotten Tomatoes gives its audience count as a floor ("25,000+ Verified Ratings").
+    n
+      ? `${Number(n).toLocaleString('en-US')}${s.source === 'popcornmeter' ? '+' : ''} ${noun}`
+      : null,
     dateOf(s.as_of) ? `as of ${dateOf(s.as_of)}` : null,
     s.via ? `via ${s.via}` : null,
   ]

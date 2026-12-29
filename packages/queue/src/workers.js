@@ -11,7 +11,7 @@ import { syncTlds } from '@nichedb/core/tlds';
 import { syncTraffic } from '@nichedb/core/traffic';
 import { buildBigIndexesOnce } from '@nichedb/db/build-indexes';
 import { cleanGinPendingLists } from '@nichedb/db/gin-maintenance';
-import { rollupGoldilocks } from '@nichedb/db/goldilocks';
+import { rollupGoldilocks, rollupRead } from '@nichedb/db/goldilocks';
 import * as q from '@nichedb/db/queries';
 import { readRtBatch, seedRtTitles } from '@nichedb/db/rt-scores';
 import { rollupTrendDays } from '@nichedb/db/trends';
@@ -230,10 +230,16 @@ export function startWorkers() {
       // One at a time: a batch is a slow walk of one site, and two would halve the pause between pages.
       new Worker(
         QUEUES.rt,
-        async (job) =>
-          job.name === 'seed'
-            ? seedRtTitles({ log })
-            : readRtBatch({ limit: config.rtScores.batch, gapMs: config.rtScores.gapMs, log }),
+        async (job) => {
+          if (job.name === 'seed') return seedRtTitles({ log });
+          const { ids, ...read } = await readRtBatch({
+            limit: config.rtScores.batch,
+            gapMs: config.rtScores.gapMs,
+            log,
+          });
+          // The titles just read show their Rotten Tomatoes numbers now, not after the daily pass.
+          return { ...read, ...(await rollupRead({ ids })) };
+        },
         { connection, streams, concurrency: 1, lockDuration: 30 * 60_000 },
       ),
     );

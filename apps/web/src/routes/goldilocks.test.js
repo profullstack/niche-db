@@ -361,6 +361,19 @@ describe('the rollup and the report', () => {
     );
     expect(html.match(/<li>Critics:/g)).toHaveLength(1);
     expect(html).toContain('Audience: 80%, Rotten Tomatoes Popcornmeter, via Wikidata.');
+    // A Popcornmeter's count is a floor, and says so.
+    const { sourceLine } = await import('../views/goldilocks.jsx');
+    expect(
+      sourceLine(
+        {
+          by: 'Rotten Tomatoes Popcornmeter',
+          ratings: 25000,
+          source: 'popcornmeter',
+          via: 'Rotten Tomatoes',
+        },
+        'ratings',
+      ),
+    ).toBe('Rotten Tomatoes Popcornmeter, 25,000+ ratings, via Rotten Tomatoes');
     expect(html.match(/Used in the score/g)).toHaveLength(2);
   });
 

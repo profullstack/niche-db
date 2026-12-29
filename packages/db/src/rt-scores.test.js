@@ -175,6 +175,8 @@ describe('the list, the batches and the score', () => {
       failed: 1,
       refused: false,
       held: false,
+      // The titles whose pages were read, for bringing their scores up to date at once.
+      ids: ['tt100', 'tt200'],
     });
     expect(asked.map(([url]) => url)).toEqual([
       'https://www.rottentomatoes.com/m/avengers_doomsday',
@@ -207,6 +209,46 @@ describe('the list, the batches and the score', () => {
     expect((await rt.readRtBatch({ db, fetch: site, gapMs: 0, now })).read).toBe(0);
     expect(asked).toEqual([]);
     expect(await rt.rtProgress({ db })).toEqual({ listed: 4, read: 2, both: 1, waiting: 0 });
+  });
+
+  test('a title read just now is scored just now, without the daily pass', async () => {
+    // A stand-in score from before the page was read, as the daily pass would have left it.
+    const [quiet] = await db`select id from items where external_id = 'imdb:title:tt200'`;
+    await db`insert into goldilocks_scores
+               (key, item_id, kind, title, year, critic, critic_by, audience, audience_by)
+             values ('imdb:tt200', ${quiet.id}, 'tv', 'Quiet Show', 1994, 90, 'tomatometer', 80, 'imdb')`;
+    expect(
+      await g.rollupRead({ db, ids: ['tt100', 'tt200', 'tt300', 'nonsense', 'tt100'] }),
+    ).toEqual({
+      scored: 1,
+      unscored: 1,
+    });
+    const film = await g.goldilocksById('tt100', { db });
+    expect([film.goldilocks, film.critic.via, film.audience.display, film.audience.via]).toEqual([
+      59.5,
+      'Rotten Tomatoes',
+      '80%',
+      'Rotten Tomatoes',
+    ]);
+    // Read, and Rotten Tomatoes has no audience score for it: the stand-in goes.
+    expect(await g.goldilocksById('tt200', { db })).toBeNull();
+    expect(await g.rollupRead({ db, ids: [] })).toEqual({ scored: 0, unscored: 0 });
+  });
+
+  test("this year's and last year's titles are read before the back catalogue", async () => {
+    await db`insert into rt_scores (imdb_id, rt_id, weight, year) values
+               ('tt700', 'm/old_and_famous', 3000000, 1994),
+               ('tt701', 'm/new_and_small', 50, 2026),
+               ('tt702', 'm/last_year', 10, 2025),
+               ('tt703', 'm/undated', 9000000, null)`;
+    const asked = [];
+    const site = async (url) => {
+      asked.push(String(url).split('/').pop());
+      return new Response(page(DOOMSDAY));
+    };
+    await rt.readRtBatch({ db, fetch: site, gapMs: 0, now, limit: 3 });
+    expect(asked).toEqual(['new_and_small', 'last_year', 'undated']);
+    await db`delete from rt_scores where imdb_id in ('tt700', 'tt701', 'tt702', 'tt703')`;
   });
 
   test('a film is both Rotten Tomatoes numbers once its page is read, and only then', async () => {
