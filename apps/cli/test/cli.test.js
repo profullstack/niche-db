@@ -260,3 +260,56 @@ describe('goldilocks --badge', () => {
     );
   });
 });
+
+describe('goldilocks sources', () => {
+  const scores = [
+    {
+      id: 'tt100',
+      title: 'Doomsday',
+      year: 2026,
+      goldilocks: 59.5,
+      critic: { score: 39, by: 'Rotten Tomatoes Tomatometer', reviews: 300 },
+      critics: [
+        {
+          score: 39,
+          by: 'Rotten Tomatoes Tomatometer',
+          reviews: 300,
+          as_of: '2026-07-23',
+          via: 'Wikidata',
+        },
+        { score: 38, by: 'Metacritic Metascore', reviews: null, as_of: null, via: 'Wikidata' },
+      ],
+      audience: { score: 80, by: 'IMDb users', ratings: 5000, via: 'IMDb datasets' },
+    },
+  ];
+  const printed = async (argv) => {
+    const chunks = [];
+    const orig = process.stdout.write;
+    process.stdout.write = (s) => {
+      chunks.push(String(s));
+      return true;
+    };
+    try {
+      expect(await run(argv, { fetchImpl: async () => Response.json({ scores }) })).toBe(0);
+    } finally {
+      process.stdout.write = orig;
+    }
+    return chunks.join('');
+  };
+
+  test('a title looked up by name says where each number is from', async () => {
+    const text = await printed(['goldilocks', 'doomsday', '--api', 'https://x']);
+    expect(text).toContain(
+      '    critics   39%, Rotten Tomatoes Tomatometer, 300 reviews, as of 2026-07-23, via Wikidata\n',
+    );
+    expect(text).toContain('    critics   38%, Metacritic Metascore, via Wikidata\n');
+    expect(text).toContain('    audience  80%, IMDb users, 5000 ratings, via IMDb datasets\n');
+  });
+
+  test('a ranking stays one line a title unless --sources is given', async () => {
+    expect(await printed(['goldilocks', '--api', 'https://x'])).not.toContain('via Wikidata');
+    expect(await printed(['goldilocks', '--sources', '--api', 'https://x'])).toContain(
+      'via Wikidata',
+    );
+  });
+});

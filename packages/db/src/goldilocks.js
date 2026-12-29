@@ -8,11 +8,20 @@ import { pgArray } from './queries.js';
  * Where each half comes from:
  *
  *   - Film and TV critics: Wikidata's review scores (P444, CC0). The
- *     Tomatometer, or the Metascore where there is no Tomatometer.
+ *     Tomatometer, or the Metascore where there is no Tomatometer, or the
+ *     Rotten Tomatoes average critic rating where there is neither.
  *   - Film and TV audience: the Rotten Tomatoes Popcornmeter where Wikidata has
  *     it (a handful of titles), else the IMDb rating already on the title's row
  *     in `screen`, times ten.
- *   - Games: IGDB's critic and user ratings, both on the game's own row.
+ *   - Games: IGDB's critic and user ratings, both on the game's own row. A game
+ *     IGDB has no critics for is led by its OpenCritic, Metacritic or CriticDB
+ *     score on Wikidata.
+ *
+ * A title carries every free critic score it has, five at most (`critics`): the
+ * one the number is made of first, then the rest, each naming who it is by,
+ * where it was read (`via`) and the day its source dates it (`as_of`). Rotten
+ * Tomatoes forbids automated reading of its own pages, so its numbers are the
+ * ones Wikidata records, and they can be months old: hence the date.
  *
  * A work with only one half gets no score. Nothing is estimated, and every row
  * names who each half is from, because 80% of an audience liking a film and an
@@ -29,16 +38,80 @@ export const METHODS = {
   tomatometer: 'Q108403393',
   metascore: 'Q106515043',
   popcornmeter: 'Q131100566',
+  'rt-average': 'Q108403540',
+  'opencritic-top': 'Q114712322',
+  'opencritic-recommend': 'Q119576498',
+  criticdb: 'Q132178503',
+};
+
+/** Wikidata's items for who gave a review score (P447), where no method is recorded. */
+export const REVIEWERS = {
+  lexicon: 'Q1822317',
+  allmovie: 'Q477809',
+  metacritic: 'Q150248',
 };
 
 export const LABELS = {
   tomatometer: 'Rotten Tomatoes Tomatometer',
   metascore: 'Metacritic Metascore',
+  'rt-average': 'Rotten Tomatoes average critic rating',
+  lexicon: 'Lexicon of International Films',
+  allmovie: 'AllMovie',
+  'opencritic-top': 'OpenCritic Top Critic Average',
+  'opencritic-recommend': 'OpenCritic Critics Recommend',
+  criticdb: 'CriticDB',
   popcornmeter: 'Rotten Tomatoes Popcornmeter',
   imdb: 'IMDb users',
   'igdb-critics': 'IGDB critics',
   'igdb-users': 'IGDB users',
 };
+
+/** Where nichedb read a score: not who made it, which `LABELS` says. */
+export const VIA = {
+  imdb: 'IMDb datasets',
+  'igdb-critics': 'IGDB',
+  'igdb-users': 'IGDB',
+};
+const viaOf = (by) => VIA[by] ?? 'Wikidata';
+
+/** A title shows this many critic scores at most. */
+export const MAX_CRITICS = 5;
+
+const IMDB_ID = /^tt\d+$/;
+/** An IGDB slug, which is what Wikidata files a game's IGDB id as (P5794). */
+const IGDB_SLUG = /^[a-z0-9][a-z0-9-]*$/;
+
+/**
+ * Film and TV critics on Wikidata, in the order a title lists them. The first
+ * three are aggregates of many critics and may lead a title; the last two are
+ * one publication's own rating each, shown beside a consensus and never as one.
+ */
+export const SCREEN_CRITICS = [
+  { by: 'tomatometer', item: METHODS.tomatometer, lead: true },
+  { by: 'metascore', item: METHODS.metascore, lead: true },
+  { by: 'rt-average', item: METHODS['rt-average'], lead: true },
+  { by: 'lexicon', item: REVIEWERS.lexicon, qualifier: 'P447' },
+  { by: 'allmovie', item: REVIEWERS.allmovie, qualifier: 'P447' },
+];
+
+/**
+ * Game critics on Wikidata, after IGDB's own. Metacritic scores a game once
+ * per platform, so the platform with the most reviews speaks for the game; and
+ * its statements carry no method, so only a score out of 100 is a Metascore
+ * (its user score is out of 10).
+ */
+export const GAME_CRITICS = [
+  { by: 'opencritic-top', item: METHODS['opencritic-top'] },
+  {
+    by: 'metascore',
+    item: REVIEWERS.metacritic,
+    qualifier: 'P447',
+    shape: /\/\s*100$/,
+    prefer: 'count',
+  },
+  { by: 'criticdb', item: METHODS.criticdb },
+  { by: 'opencritic-recommend', item: METHODS['opencritic-recommend'] },
+].map((c) => ({ ...c, id: 'P5794', valid: IGDB_SLUG }));
 
 /** Fewer opinions than this is not a consensus. */
 export const MIN_REVIEWS = 5;
@@ -52,69 +125,128 @@ export const MIN_ANSWER = 1000;
 const BATCH = 1000;
 export const KINDS = ['film', 'tv', 'game'];
 
-/** '39%', '39 %', '38/100' and '8.1/10' as a whole number out of 100, else null. */
+/**
+ * '39%', '39 %', '38/100', '8.1/10' and '3,5/5' (a German decimal) as a whole
+ * number out of 100, else null.
+ */
 export function percentOf(raw) {
   const m = String(raw ?? '')
     .trim()
-    .match(/^(\d+(?:\.\d+)?)\s*(?:%|\/\s*(\d+))$/);
+    .match(/^(\d+(?:[.,]\d+)?)\s*(?:%|\/\s*(\d+))$/);
   if (!m) return null;
   const outOf = m[2] ? Number(m[2]) : 100;
   if (!(outOf > 0)) return null;
-  const n = Math.round((Number(m[1]) / outOf) * 100);
+  const n = Math.round((Number(m[1].replace(',', '.')) / outOf) * 100);
   return n <= 100 ? n : null;
 }
 
 export const goldilocks = (critic, audience) => (critic + audience) / 2;
 
-export const scoreQuery = (method) =>
-  `SELECT ?imdb ?score ?n ?t ?rank WHERE {
- ?s pq:P459 wd:${method} ; ps:P444 ?score ; wikibase:rank ?rank .
- ?item p:P444 ?s ; wdt:P345 ?imdb .
+/**
+ * Every score of one kind, with the id its title goes by: `item` is the method
+ * (`qualifier` P459) or the reviewer (P447), `id` the property holding the
+ * title's IMDb id (P345) or IGDB slug (P5794).
+ */
+export const scoreQuery = (item, { qualifier = 'P459', id = 'P345' } = {}) =>
+  `SELECT ?id ?score ?n ?t ?rank WHERE {
+ ?s pq:${qualifier} wd:${item} ; ps:P444 ?score ; wikibase:rank ?rank .
+ ?item p:P444 ?s ; wdt:${id} ?id .
  OPTIONAL { ?s pq:P7887 ?n } OPTIONAL { ?s pq:P585 ?t }
 }`;
 
-/** One score per IMDb id: the preferred statement, else the most recent. */
-export function pickScores(bindings) {
+/**
+ * One score per id: the preferred statement, else the most recent, or with
+ * `prefer: 'count'` the one from the most reviews. `valid` is what an id looks
+ * like and `shape` what a score must look like to count. `at` is the day the
+ * statement dates the score (P585), when it has one.
+ */
+export function pickScores(bindings, { valid = IMDB_ID, shape = null, prefer = 'newest' } = {}) {
   const best = new Map();
   for (const b of bindings ?? []) {
-    const imdb = b.imdb?.value;
-    const score = percentOf(b.score?.value);
+    const id = b.id?.value;
+    const raw = b.score?.value;
+    if (shape && !shape.test(String(raw ?? '').trim())) continue;
+    const score = percentOf(raw);
     const rank = b.rank?.value ?? '';
-    if (score === null || !/^tt\d+$/.test(imdb ?? '') || rank.endsWith('DeprecatedRank')) continue;
+    if (score === null || !valid.test(id ?? '') || rank.endsWith('DeprecatedRank')) continue;
     const count = b.n ? Math.round(Number(b.n.value)) : null;
     if (count !== null && count < MIN_REVIEWS) continue;
-    const order = `${rank.endsWith('PreferredRank') ? 1 : 0}${b.t?.value ?? ''}`;
-    const had = best.get(imdb);
-    if (!had || order > had.order) best.set(imdb, { score, count, order });
+    const t = b.t?.value ?? '';
+    const most = prefer === 'count' ? String(count ?? 0).padStart(9, '0') : '';
+    const order = `${rank.endsWith('PreferredRank') ? 1 : 0}${most}${t}`;
+    const had = best.get(id);
+    if (!had || order > had.order) {
+      const at = /^\d{4}-\d{2}-\d{2}/.test(t) ? t.slice(0, 10) : null;
+      best.set(id, { score, count, at, order });
+    }
   }
   return best;
 }
 
-export async function fetchScores(method, { fetch = globalThis.fetch } = {}) {
-  const res = await fetch(`${SPARQL}?query=${encodeURIComponent(scoreQuery(method))}`, {
-    headers: { accept: 'application/sparql-results+json', 'user-agent': USER_AGENT },
-    signal: AbortSignal.timeout(90_000),
-  });
-  if (!res.ok) throw new Error(`query.wikidata.org answered ${res.status}`);
-  return pickScores((await res.json())?.results?.bindings);
+/**
+ * How long to wait before asking again. A pass is ten queries, and the query
+ * service drops a connection now and then: one dropped answer should not cost
+ * a day of scores.
+ */
+export const RETRY_WAITS_MS = [3000, 10_000];
+
+export async function fetchScores(
+  item,
+  { fetch = globalThis.fetch, waits = RETRY_WAITS_MS, qualifier, id, ...pick } = {},
+) {
+  const query = scoreQuery(item, { qualifier, id });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(`${SPARQL}?query=${encodeURIComponent(query)}`, {
+        headers: { accept: 'application/sparql-results+json', 'user-agent': USER_AGENT },
+        signal: AbortSignal.timeout(90_000),
+      });
+      if (!res.ok) throw new Error(`query.wikidata.org answered ${res.status}`);
+      return pickScores((await res.json())?.results?.bindings, pick);
+    } catch (err) {
+      if (attempt >= waits.length) throw err;
+      await new Promise((done) => setTimeout(done, waits[attempt]));
+    }
+  }
 }
 
-async function save(db, rows) {
+/**
+ * One Map per critic of `list`, asked one at a time: the query service is
+ * shared and asks for a gentle rate.
+ */
+async function fetchCritics(list, { fetch, waits } = {}) {
+  const got = {};
+  for (const { by, item, lead: _lead, ...opts } of list)
+    got[by] = await fetchScores(item, { fetch, waits, ...opts });
+  return got;
+}
+
+/** A score as `more_critics` keeps it. */
+const kept = (by, s) => ({ by, score: s.score, count: s.count ?? null, at: s.at ?? null });
+
+/**
+ * `keepMore` leaves a row's other critic scores as they are: for a pass that
+ * could not read them, which is not the same as their being gone.
+ */
+async function save(db, rows, { keepMore = false } = {}) {
   if (!rows.length) return;
   await db`
     insert into goldilocks_scores
-      (key, item_id, kind, title, year, critic, critic_by, critic_count,
-       audience, audience_by, audience_count, updated_at)
+      (key, item_id, kind, title, year, critic, critic_by, critic_count, critic_at,
+       audience, audience_by, audience_count, more_critics, updated_at)
     select r.*, clock_timestamp()
       from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as r(
         key text, item_id bigint, kind text, title text, year int,
-        critic int, critic_by text, critic_count int,
-        audience int, audience_by text, audience_count int)
+        critic int, critic_by text, critic_count int, critic_at text,
+        audience int, audience_by text, audience_count int, more_critics jsonb)
     on conflict (key) do update set
       item_id = excluded.item_id, kind = excluded.kind, title = excluded.title,
       year = excluded.year, critic = excluded.critic, critic_by = excluded.critic_by,
-      critic_count = excluded.critic_count, audience = excluded.audience,
+      critic_count = excluded.critic_count, critic_at = excluded.critic_at,
+      audience = excluded.audience,
       audience_by = excluded.audience_by, audience_count = excluded.audience_count,
+      more_critics = case when ${keepMore}::boolean then goldilocks_scores.more_critics
+                          else excluded.more_critics end,
       updated_at = excluded.updated_at`;
 }
 
@@ -125,19 +257,20 @@ const sourceId = async (db, adapter) =>
   (await db`select id from sources where adapter = ${adapter} order by id limit 1`)[0]?.id ?? null;
 
 /** Films and shows: Wikidata's critics joined to the IMDb row by its id. */
-export async function rollupScreen({ db = sql, fetch } = {}) {
+export async function rollupScreen({ db = sql, fetch, waits } = {}) {
   const source = await sourceId(db, 'imdb-ratings');
   if (source === null) return { screen: 0 };
-  // One at a time: the query service is shared and asks for a gentle rate.
-  const tomatometer = await fetchScores(METHODS.tomatometer, { fetch });
-  const metascore = await fetchScores(METHODS.metascore, { fetch });
-  const popcornmeter = await fetchScores(METHODS.popcornmeter, { fetch });
+  // Every read comes before the first write: one that fails keeps the last scores whole.
+  const critics = await fetchCritics(SCREEN_CRITICS, { fetch, waits });
+  const popcornmeter = await fetchScores(METHODS.popcornmeter, { fetch, waits });
+  const { tomatometer, metascore } = critics;
   if (tomatometer.size < MIN_ANSWER || metascore.size < MIN_ANSWER)
     throw new Error(
       `goldilocks: Wikidata gave ${tomatometer.size} Tomatometers and ${metascore.size} Metascores; keeping the last scores`,
     );
   const started = await clock(db);
-  const ids = [...new Set([...tomatometer.keys(), ...metascore.keys()])];
+  const leads = SCREEN_CRITICS.filter((c) => c.lead).map((c) => c.by);
+  const ids = [...new Set(leads.flatMap((by) => [...critics[by].keys()]))];
   let saved = 0;
   for (let i = 0; i < ids.length; i += BATCH) {
     const wanted = ids.slice(i, i + BATCH).map((id) => `imdb:title:${id}`);
@@ -149,8 +282,8 @@ export async function rollupScreen({ db = sql, fetch } = {}) {
     const rows = [];
     for (const item of items) {
       const imdb = item.external_id.slice('imdb:title:'.length);
-      const by = tomatometer.has(imdb) ? 'tomatometer' : 'metascore';
-      const critic = (tomatometer.get(imdb) ?? metascore.get(imdb)) || null;
+      const by = leads.find((name) => critics[name].has(imdb));
+      const critic = by ? critics[by].get(imdb) : null;
       const popcorn = popcornmeter.get(imdb);
       const votes = Number(item.votes) || 0;
       const rated = Number(item.rating) > 0 && votes >= MIN_IMDB_VOTES;
@@ -164,9 +297,13 @@ export async function rollupScreen({ db = sql, fetch } = {}) {
         critic: critic.score,
         critic_by: by,
         critic_count: critic.count,
+        critic_at: critic.at,
         audience: popcorn ? popcorn.score : Math.round(Number(item.rating) * 10),
         audience_by: popcorn ? 'popcornmeter' : 'imdb',
         audience_count: popcorn ? popcorn.count : votes,
+        more_critics: SCREEN_CRITICS.filter((c) => c.by !== by && critics[c.by].has(imdb))
+          .slice(0, MAX_CRITICS - 1)
+          .map((c) => kept(c.by, critics[c.by].get(imdb))),
       });
     }
     await save(db, rows);
@@ -177,57 +314,85 @@ export async function rollupScreen({ db = sql, fetch } = {}) {
   return { screen: saved };
 }
 
-/** Games: both halves are already on the IGDB row, read a page of ids at a time. */
-export async function rollupGames({ db = sql } = {}) {
+/**
+ * Games: both halves are on the IGDB row, read a page of ids at a time, and
+ * Wikidata adds the critics IGDB is not: OpenCritic, Metacritic, CriticDB.
+ * They lead a game IGDB has an audience for and no critics.
+ *
+ * Wikidata being down does not cost the games their pass: the rows are scored
+ * from IGDB alone, keep the other critics they had, and none is swept away.
+ */
+export async function rollupGames({ db = sql, fetch, log, waits } = {}) {
   const source = await sourceId(db, 'igdb-catalog');
   if (source === null) return { games: 0 };
+  let extra = null;
+  try {
+    extra = await fetchCritics(GAME_CRITICS, { fetch, waits });
+  } catch (err) {
+    log?.(`[goldilocks] game critics on Wikidata not read (${err?.message}); IGDB only this pass`);
+  }
   const started = await clock(db);
   let after = 0;
   let saved = 0;
   for (;;) {
     const page = await db`
       select id, external_id, title, extract(year from published_at)::int as year,
+             data->>'slug' as slug,
              data->>'criticRating' as critic, data->>'criticRatingCount' as critics,
              data->>'userRating' as audience, data->>'userRatingCount' as users
         from items
        where source_id = ${source} and id > ${after}
        order by id limit ${BATCH * 5}`;
-    const rows = page
-      .filter(
-        (g) =>
-          g.critic !== null &&
-          g.audience !== null &&
-          Number(g.critics) >= MIN_GAME_CRITICS &&
-          Number(g.users) >= MIN_GAME_USERS,
-      )
-      .map((g) => ({
+    const rows = [];
+    for (const g of page) {
+      if (g.audience === null || Number(g.users) < MIN_GAME_USERS) continue;
+      const found = [];
+      if (g.critic !== null && Number(g.critics) >= MIN_GAME_CRITICS)
+        found.push({
+          by: 'igdb-critics',
+          score: Math.round(Number(g.critic)),
+          count: Number(g.critics),
+          at: null,
+        });
+      if (extra && g.slug)
+        for (const { by } of GAME_CRITICS) {
+          const s = extra[by].get(g.slug);
+          if (s) found.push(kept(by, s));
+        }
+      const [lead, ...more] = found;
+      if (!lead) continue;
+      rows.push({
         key: g.external_id.replace('igdb:game:', 'igdb:'),
         item_id: Number(g.id),
         kind: 'game',
         title: g.title,
         year: g.year,
-        critic: Math.round(Number(g.critic)),
-        critic_by: 'igdb-critics',
-        critic_count: Number(g.critics),
+        critic: lead.score,
+        critic_by: lead.by,
+        critic_count: lead.count,
+        critic_at: lead.at,
         audience: Math.round(Number(g.audience)),
         audience_by: 'igdb-users',
         audience_count: Number(g.users),
-      }));
-    await save(db, rows);
+        more_critics: more.slice(0, MAX_CRITICS - 1),
+      });
+    }
+    await save(db, rows, { keepMore: !extra });
     saved += rows.length;
     if (page.length < BATCH * 5) break;
     after = Number(page.at(-1).id);
   }
-  await db`delete from goldilocks_scores
-            where kind = 'game' and updated_at < ${started}::timestamptz`;
+  if (extra)
+    await db`delete from goldilocks_scores
+              where kind = 'game' and updated_at < ${started}::timestamptz`;
   return { games: saved };
 }
 
 /** Both halves of the catalogue. Wikidata being down does not cost the games their pass. */
-export async function rollupGoldilocks({ db = sql, fetch, log } = {}) {
-  const games = await rollupGames({ db });
+export async function rollupGoldilocks({ db = sql, fetch, log, waits } = {}) {
+  const games = await rollupGames({ db, fetch, log, waits });
   log?.(`[goldilocks] ${JSON.stringify(games)}`);
-  const screen = await rollupScreen({ db, fetch });
+  const screen = await rollupScreen({ db, fetch, waits });
   log?.(`[goldilocks] ${JSON.stringify(screen)}`);
   return { ...games, ...screen };
 }
@@ -249,22 +414,66 @@ export function keyOfPublicId(id) {
   return m ? `igdb:${m[1]}` : null;
 }
 
-/** What a reader sees: one shape for the page, the API, the MCP tool and the CLI. */
-export const scoreOut = (r) => ({
-  id: publicId(r.key),
-  title: r.title,
-  kind: r.kind,
-  year: r.year,
-  goldilocks: Number(r.score),
-  critic: { score: r.critic, by: LABELS[r.critic_by] ?? r.critic_by, reviews: r.critic_count },
-  audience: {
-    score: r.audience,
-    by: LABELS[r.audience_by] ?? r.audience_by,
-    ratings: r.audience_count,
-  },
-  gap: r.gap,
-  item_id: Number(r.item_id),
+/** One critic score as a reader sees it. `source` is the short name, for code that labels by it. */
+const criticOut = ({ by, score, count, at }) => ({
+  score,
+  by: LABELS[by] ?? by,
+  reviews: count ?? null,
+  as_of: at ?? null,
+  source: by,
+  via: viaOf(by),
 });
+
+/** `more_critics` as an array, whichever way the driver hands a jsonb back. */
+function moreOf(raw) {
+  let list = raw;
+  if (typeof raw === 'string')
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      list = [];
+    }
+  return (Array.isArray(list) ? list : []).filter(
+    (c) => c && typeof c.by === 'string' && Number.isFinite(Number(c.score)),
+  );
+}
+
+/**
+ * What a reader sees: one shape for the page, the API, the MCP tool and the CLI.
+ * `critic` is the score the number is made of; `critics` is that one and then
+ * every other critic score the title has.
+ */
+export const scoreOut = (r) => {
+  const critic = criticOut({
+    by: r.critic_by,
+    score: r.critic,
+    count: r.critic_count,
+    at: r.critic_at,
+  });
+  return {
+    id: publicId(r.key),
+    title: r.title,
+    kind: r.kind,
+    year: r.year,
+    goldilocks: Number(r.score),
+    critic,
+    critics: [
+      critic,
+      ...moreOf(r.more_critics)
+        .slice(0, MAX_CRITICS - 1)
+        .map((c) => criticOut({ ...c, score: Number(c.score) })),
+    ],
+    audience: {
+      score: r.audience,
+      by: LABELS[r.audience_by] ?? r.audience_by,
+      ratings: r.audience_count,
+      source: r.audience_by,
+      via: viaOf(r.audience_by),
+    },
+    gap: r.gap,
+    item_id: Number(r.item_id),
+  };
+};
 
 /** The key a row about a work is scored under, whichever source the row is from. */
 export function keyOf(item) {

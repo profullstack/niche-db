@@ -11,8 +11,8 @@ const { registerGoldilocks } = await import('./goldilocks.js');
 const SITE = (await import('@nichedb/config')).config.siteUrl;
 const { withModules, decideModules } = await import('../lib/modules.js');
 
-const binding = (imdb, score, { n, t = '2026-01-01T00:00:00Z', rank = 'NormalRank' } = {}) => ({
-  imdb: { value: imdb },
+const binding = (id, score, { n, t = '2026-01-01T00:00:00Z', rank = 'NormalRank' } = {}) => ({
+  id: { value: id },
   score: { value: score },
   rank: { value: `http://wikiba.se/ontology#${rank}` },
   ...(n ? { n: { value: String(n) } } : {}),
@@ -25,6 +25,8 @@ describe('reading a score', () => {
     expect(g.percentOf('39 %')).toBe(39);
     expect(g.percentOf('38/100')).toBe(38);
     expect(g.percentOf('8.1/10')).toBe(81);
+    expect(g.percentOf('3,5/5')).toBe(70);
+    expect(g.percentOf('35/5')).toBeNull();
     expect(g.percentOf('91')).toBeNull();
     expect(g.percentOf('A+')).toBeNull();
     expect(g.percentOf('5/0')).toBeNull();
@@ -48,6 +50,28 @@ describe('reading a score', () => {
     expect(picked.get('tt2').score).toBe(70);
     expect(picked.has('tt3')).toBe(false);
     expect(picked.has('tt4')).toBe(false);
+    expect(picked.get('tt1').at).toBe('2025-01-01');
+  });
+
+  test('a game is found by its slug, a Metascore is out of 100, the most reviewed platform speaks', () => {
+    const valid = g.GAME_CRITICS[0].valid;
+    const metacritic = g.GAME_CRITICS.find((c) => c.by === 'metascore');
+    const picked = g.pickScores(
+      [
+        binding('fallout-4', '84/100', { n: 40, t: '2026-06-01T00:00:00Z' }),
+        binding('fallout-4', '88/100', { n: 90, t: '2020-01-01T00:00:00Z' }),
+        binding('fallout-4', '7.9/10', { n: 9000 }),
+        binding('tt100', '90/100', { n: 50 }),
+      ],
+      { valid: metacritic.valid, shape: metacritic.shape, prefer: metacritic.prefer },
+    );
+    expect(picked.get('fallout-4')).toMatchObject({ score: 88, count: 90, at: '2020-01-01' });
+    expect(valid.test('ghosts-n-goblins-resurrection--1')).toBe(true);
+    expect(valid.test('Not A Slug')).toBe(false);
+    expect(g.scoreQuery(metacritic.item, metacritic)).toContain('pq:P447 wd:Q150248 ;');
+    expect(g.scoreQuery(metacritic.item, metacritic)).toContain('wdt:P5794 ?id');
+    expect(g.scoreQuery(g.METHODS.tomatometer)).toContain('pq:P459 wd:Q108403393 ;');
+    expect(g.scoreQuery(g.METHODS.tomatometer)).toContain('wdt:P345 ?id');
   });
 });
 
@@ -61,8 +85,25 @@ const wikidata = (extra = {}) => {
       binding('tt300', '0%', { n: 40 }),
       binding('tt400', '90%'),
     ],
-    [g.METHODS.metascore]: [...pad, binding('tt100', '38/100'), binding('tt200', '75/100')],
+    [g.METHODS.metascore]: [
+      ...pad,
+      binding('tt100', '38/100', { n: 60, t: '2026-12-20T00:00:00Z' }),
+      binding('tt200', '75/100'),
+    ],
     [g.METHODS.popcornmeter]: [binding('tt100', '80%')],
+    [g.METHODS['rt-average']]: [binding('tt100', '4.6/10'), binding('tt500', '7/10')],
+    [g.REVIEWERS.lexicon]: [binding('tt100', '2,5/5', { t: '' })],
+    [g.REVIEWERS.allmovie]: [binding('tt100', '3/5', { t: '' })],
+    [g.METHODS['opencritic-top']]: [
+      binding('elden-ring', '95/100', { n: 120 }),
+      binding('no-critics', '81/100', { n: 30 }),
+    ],
+    [g.REVIEWERS.metacritic]: [
+      binding('elden-ring', '96/100', { n: 80 }),
+      binding('elden-ring', '94/100', { n: 20 }),
+    ],
+    [g.METHODS.criticdb]: [binding('elden-ring', '93/100', { n: 9, t: '' })],
+    [g.METHODS['opencritic-recommend']]: [binding('elden-ring', '98%', { n: 120 })],
     ...extra,
   };
   return async (url) => {
@@ -95,7 +136,11 @@ describe('the rollup and the report', () => {
     await item(imdb, 'imdb:title:tt300', 'Zero', { ...film, rating: 6 });
     await item(imdb, 'imdb:title:tt400', 'Barely Seen', { ...film, ratingCount: 3 });
     const rated = { criticRating: 96.9, criticRatingCount: 10, userRating: 93.4 };
-    await item(igdb, 'igdb:game:7', 'Elden Ring', { ...rated, userRatingCount: 2395 });
+    await item(igdb, 'igdb:game:7', 'Elden Ring', {
+      ...rated,
+      userRatingCount: 2395,
+      slug: 'elden-ring',
+    });
     await item(igdb, 'igdb:game:8', 'Unloved', { ...rated, userRatingCount: 2 });
     await item(igdb, 'igdb:game:9', 'No Critics', { userRating: 90, userRatingCount: 500 });
   });
@@ -110,11 +155,51 @@ describe('the rollup and the report', () => {
       ['Zero', 'film', 30],
     ]);
     const doomsday = r.scores[2];
-    expect(doomsday.critic).toEqual({ score: 39, by: g.LABELS.tomatometer, reviews: 300 });
+    expect(doomsday.critic).toEqual({
+      score: 39,
+      by: g.LABELS.tomatometer,
+      reviews: 300,
+      as_of: '2026-01-01',
+      source: 'tomatometer',
+      via: 'Wikidata',
+    });
     expect(doomsday.audience.by).toBe(g.LABELS.popcornmeter);
     expect(doomsday.gap).toBe(41);
     expect(r.scores[1].critic.by).toBe(g.LABELS.metascore);
     expect(r.scores[1].audience.by).toBe(g.LABELS.imdb);
+    expect(r.scores[1].audience).toMatchObject({ source: 'imdb', via: 'IMDb datasets' });
+  });
+
+  test('every free critic score a title has, the one in the score first, five at most', async () => {
+    const r = await g.goldilocksReport({ db });
+    const doomsday = r.scores.find((s) => s.id === 'tt100');
+    expect(doomsday.critics[0]).toEqual(doomsday.critic);
+    expect(doomsday.critics.map((c) => [c.source, c.score, c.reviews, c.as_of])).toEqual([
+      ['tomatometer', 39, 300, '2026-01-01'],
+      ['metascore', 38, 60, '2026-12-20'],
+      ['rt-average', 46, null, '2026-01-01'],
+      ['lexicon', 50, null, null],
+      ['allmovie', 60, null, null],
+    ]);
+    expect(doomsday.critics.every((c) => c.via === 'Wikidata')).toBe(true);
+    expect(doomsday.critics[3].by).toBe('Lexicon of International Films');
+    // The others are shown beside the score and never averaged into it.
+    expect(doomsday.goldilocks).toBe(59.5);
+    // One publication's rating, or a title in no ratings row, scores nothing.
+    expect(r.scores.some((s) => s.id === 'tt500')).toBe(false);
+
+    const elden = r.scores.find((s) => s.id === 'igdb-7');
+    expect(elden.critics.map((c) => [c.source, c.score, c.via])).toEqual([
+      ['igdb-critics', 97, 'IGDB'],
+      ['opencritic-top', 95, 'Wikidata'],
+      ['metascore', 96, 'Wikidata'],
+      ['criticdb', 93, 'Wikidata'],
+      ['opencritic-recommend', 98, 'Wikidata'],
+    ]);
+    expect(elden.critic.as_of).toBeNull();
+    expect(elden.goldilocks).toBe(95);
+    const zero = r.scores.find((s) => s.title === 'Zero');
+    expect(zero.critics.map((c) => c.source)).toEqual(['tomatometer']);
   });
 
   test('filters, sorts, and searches for the words as typed', async () => {
@@ -217,6 +302,15 @@ describe('the rollup and the report', () => {
 
     const html = await (await app.request('/goldilocks?q=doomsday')).text();
     expect(html).toContain('Put this score on your site');
+    // Every number names its source where a reader can see it, and a critic score its month.
+    // The test before this one took the film's Tomatometer away, so its Metascore leads.
+    expect(html).toContain('Critics: Metascore, Dec 2026 · Audience: Popcornmeter');
+    // On a row of its own across the table, so it wraps at full width on a phone.
+    expect(html).toContain('<tr class="from"><td colspan="4" class="small muted">');
+    expect(html).toContain('Other critics: RT average 46% · Lexicon 50% · AllMovie 60%');
+    expect(html).toContain(
+      'title="Metacritic Metascore, 60 reviews, as of Dec 20, 2026, via Wikidata"',
+    );
     expect(html).toContain(
       `&lt;iframe src=&quot;${SITE}/goldilocks/embed&quot; title=&quot;Goldilocks Score&quot; width=&quot;340&quot; height=&quot;170&quot;`,
     );
@@ -226,6 +320,22 @@ describe('the rollup and the report', () => {
     expect(html).toContain(
       `[![Goldilocks Score: Avengers: Doomsday](${SITE}/goldilocks/badge/tt100.svg)](${SITE}/goldilocks/tt100)`,
     );
+  });
+
+  test('the block on a title page lists every source', async () => {
+    const { GoldilocksBlock } = await import('../views/goldilocks.jsx');
+    const { render } = await import('../lib/http.js');
+    const score = await g.goldilocksById('tt100', { db });
+    const html = await render(<GoldilocksBlock score={score} />);
+    expect(html).toContain(
+      'Critics: 38%, Metacritic Metascore, 60 reviews, as of Dec 20, 2026, via Wikidata. Used in the score.',
+    );
+    expect(html).toContain(
+      'Critics: 46%, Rotten Tomatoes average critic rating, as of Jan 1, 2026, via Wikidata.</li>',
+    );
+    expect(html).toContain('Critics: 50%, Lexicon of International Films, via Wikidata.</li>');
+    expect(html).toContain('Audience: 80%, Rotten Tomatoes Popcornmeter, via Wikidata.');
+    expect(html.match(/Used in the score/g)).toHaveLength(2);
   });
 
   test("Monday's list: last week's openings, reaching back only when the week is thin", async () => {
@@ -314,5 +424,56 @@ describe('the rollup and the report', () => {
     expect(snippet.html).not.toContain('alt=""');
     expect(snippet.markdown).toContain('\\[a\\](b)');
     expect(badgeSvg(score)).not.toContain('<script');
+  });
+
+  test('a game IGDB has no critics for is led by OpenCritic; Wikidata down keeps what was read', async () => {
+    const [{ c, s: src }] =
+      await db`select collection_id as c, id as s from sources where adapter = 'igdb-catalog'`;
+    const data = { userRating: 90, userRatingCount: 500, slug: 'no-critics' };
+    await db`insert into items (collection_id, source_id, external_id, kind, title, data)
+             values (${c}, ${src}, 'igdb:game:10', 'title', 'Only OpenCritic',
+                     ${JSON.stringify(data)}::text::jsonb)`;
+    expect(await g.rollupGames({ db, fetch: wikidata() })).toEqual({ games: 2 });
+    const led = await g.goldilocksById('igdb-10', { db });
+    expect(led.critic).toMatchObject({ source: 'opencritic-top', score: 81, via: 'Wikidata' });
+    expect([led.goldilocks, led.critics.length]).toEqual([85.5, 1]);
+
+    // Wikidata down: IGDB still scores its games, and nothing read before is lost or swept.
+    const said = [];
+    let asked = 0;
+    const down = async () => {
+      asked++;
+      throw new Error('offline');
+    };
+    const pass = await g.rollupGames({ db, fetch: down, log: (m) => said.push(m), waits: [1] });
+    expect(pass).toEqual({ games: 1 });
+    // Asked again once before giving up on the first critic; the rest are not tried.
+    expect(asked).toBe(2);
+
+    // A dropped connection is asked again, and the answer that follows is used.
+    let dropped = false;
+    const flaky = async (url) => {
+      if (!dropped) {
+        dropped = true;
+        throw new Error('ECONNRESET');
+      }
+      return wikidata()(url);
+    };
+    expect((await g.fetchScores(g.METHODS.popcornmeter, { fetch: flaky, waits: [1] })).size).toBe(
+      1,
+    );
+    expect(said.join()).toContain('IGDB only this pass');
+    expect((await g.goldilocksById('igdb-7', { db })).critics).toHaveLength(5);
+    expect(await g.goldilocksById('igdb-10', { db })).not.toBeNull();
+
+    // Back up, and the score OpenCritic no longer has is gone.
+    await g.rollupGames({ db, fetch: wikidata({ [g.METHODS['opencritic-top']]: [] }) });
+    expect(await g.goldilocksById('igdb-10', { db })).toBeNull();
+    expect((await g.goldilocksById('igdb-7', { db })).critics.map((x) => x.source)).toEqual([
+      'igdb-critics',
+      'metascore',
+      'criticdb',
+      'opencritic-recommend',
+    ]);
   });
 });

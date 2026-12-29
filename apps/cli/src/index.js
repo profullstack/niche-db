@@ -15,7 +15,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-export const VERSION = '0.83.0';
+export const VERSION = '0.84.0';
 const GEO_FLAGS = ['lat', 'long', 'radius', 'unit', 'bbox', 'sort', 'offset'];
 const DEFAULT_API = process.env.NICHEDB_API ?? 'https://nichedb.dev';
 const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'nichedb');
@@ -124,10 +124,12 @@ export const COMMANDS = [
   },
   {
     name: 'goldilocks',
-    usage: 'goldilocks [title] [--kind film|tv|game] [--sort …] [--limit n] [--badge]',
-    summary: 'Critic and audience scores averaged, for films, TV shows and games.',
+    usage: 'goldilocks [title] [--kind film|tv|game] [--sort …] [--limit n] [--sources] [--badge]',
+    summary:
+      'Critic and audience scores averaged, for films, TV shows and games, with every free critic score a title has.',
     options: [
       '--kind <film|tv|game>',
+      '--sources (under each title: every critic score and the audience score, with who it is by, its date and where it was read; on by default when a title is given)',
       '--sort <score|worst|audience|critics|agree|newest>',
       '--limit <n> (1-200, default 50)',
       '--offset <n>',
@@ -863,6 +865,7 @@ export async function run(
     case 'goldilocks': {
       // `--badge inception` reads the title as the flag's value; it is the title.
       if (typeof flags.badge === 'string') rest.unshift(flags.badge);
+      if (typeof flags.sources === 'string') rest.unshift(flags.sources);
       const qs = new URLSearchParams();
       if (rest.length) qs.set('q', rest.join(' '));
       for (const k of ['kind', 'sort', 'limit', 'offset'])
@@ -887,10 +890,26 @@ export async function run(
         return 0;
       }
       out(`${pad('Goldilocks', 12)}${pad('Critics', 9)}${pad('Audience', 10)}Title`);
-      for (const s of r.scores)
+      // Where each number is from: asked for, or one title looked up by name.
+      const sources = Boolean(flags.sources) || rest.length > 0;
+      const from = (s, noun) =>
+        [
+          `${s.score}%`,
+          s.by,
+          (s.reviews ?? s.ratings) ? `${s.reviews ?? s.ratings} ${noun}` : null,
+          s.as_of ? `as of ${s.as_of}` : null,
+          s.via ? `via ${s.via}` : null,
+        ]
+          .filter(Boolean)
+          .join(', ');
+      for (const s of r.scores) {
         out(
           `${pad(`${s.goldilocks}%`, 12)}${pad(`${s.critic.score}%`, 9)}${pad(`${s.audience.score}%`, 10)}${s.title}${s.year ? ` (${s.year})` : ''}`,
         );
+        if (!sources) continue;
+        for (const c of s.critics ?? [s.critic]) out(`    critics   ${from(c, 'reviews')}`);
+        out(`    audience  ${from(s.audience, 'ratings')}`);
+      }
       if (!r.scores.length) out('(no title with both scores)');
       return 0;
     }

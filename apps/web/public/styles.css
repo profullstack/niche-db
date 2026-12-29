@@ -846,6 +846,30 @@ time.undated {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+/* /goldilocks: a title's row, then a row across the table saying where its
+   numbers are from. The pair reads as one entry, so the line goes under both. */
+.table.goldilocks tr.title td {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.table.goldilocks tr.from td {
+  padding-top: 0.15rem;
+}
+.table.goldilocks .num {
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  /* Four columns on a phone: the narrower gutters are what lets the last one fit. */
+  .table.goldilocks th,
+  .table.goldilocks td {
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
+  }
+  .table.goldilocks th {
+    letter-spacing: 0;
+    font-size: 0.72rem;
+  }
+}
 /* A key/value table: one subject, its attributes down the side. Different
    enough from `.table`, which is a grid of many rows of the same shape, to be
    its own thing — a row header here is a plain label, not a column heading. */
