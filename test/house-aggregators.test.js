@@ -10,6 +10,7 @@ import * as marketplace from '../packages/adapters/src/marketplacefeeds.js';
 import * as p0dcasters from '../packages/adapters/src/p0dcasters.js';
 import * as saasrow from '../packages/adapters/src/saasrow.js';
 import * as searchpeptides from '../packages/adapters/src/searchpeptides.js';
+import * as submitfleet from '../packages/adapters/src/submitfleet.js';
 import * as tsbb from '../packages/adapters/src/tsbb.js';
 import * as weedforcrypto from '../packages/adapters/src/weedforcrypto.js';
 import { normaliseItem } from '../packages/core/src/adapter.js';
@@ -77,6 +78,11 @@ const HOUSE = {
     source: 'weedforcrypto-dispensaries',
   },
   builtindie: { collection: 'launches', kinds: ['launch'], source: 'builtindie-launches' },
+  submitfleet: {
+    collection: 'directories',
+    kinds: ['directory', 'launch-site'],
+    source: 'submitfleet-directories',
+  },
 };
 
 describe('registration', () => {
@@ -107,6 +113,7 @@ describe('registration', () => {
       'peptides',
       'weed',
       'launches',
+      'directories',
     ]) {
       expect(COLLECTIONS.some((c) => c.slug === slug)).toBe(true);
     }
@@ -163,6 +170,86 @@ describe('p0dcasters', () => {
     expect(it.url).toBe(bare.xmlUrl);
     expect(it.data.siteUrl).toBeNull();
     expect(p0dcasters.toItem({ text: 'folder' })).toBeNull();
+  });
+});
+
+describe('submitfleet', () => {
+  const row = {
+    id: 'dst_1',
+    name: 'Tool &amp; Pile',
+    domain: 'toolpile.example',
+    url: 'https://toolpile.example/',
+    submit_url: 'https://toolpile.example/submit',
+    kind: 'launch-site',
+    description: 'A pile of tools.',
+    categories: ['ai', 'saas'],
+    price: 'free',
+    price_note: 'Free with a badge',
+    badge: 'required',
+    automatic: 'confirmed',
+    form: null,
+    first_seen_at: '2026-12-30T00:00:00.000Z',
+    checked_at: null,
+    updated_at: '2026-12-30T01:00:00.000Z',
+  };
+  const BASE = 'https://submitfleet.pwa.pit.world/api/v1/directories?limit=500';
+
+  test('a directory carries its price, badge and automation as tags and its submit page as data', () => {
+    const it = submitfleet.toItem(row);
+    expect(it.title).toBe('Tool & Pile');
+    expect(it.kind).toBe('launch-site');
+    expect(it.tags).toEqual([
+      'submitfleet',
+      'price:free',
+      'badge:required',
+      'automatic',
+      'ai',
+      'saas',
+    ]);
+    expect(it.data.submitUrl).toBe('https://toolpile.example/submit');
+    const bare = submitfleet.toItem({
+      ...row,
+      price: 'unknown',
+      badge: 'none',
+      automatic: 'likely',
+      categories: null,
+    });
+    expect(bare.tags).toEqual(['submitfleet']);
+    expect(submitfleet.toItem({ ...row, url: 'javascript:alert(1)' })).toBeNull();
+    expect(submitfleet.toItem({ id: 'x' })).toBeNull();
+  });
+
+  test('walks everything once, picks a cut walk up again, then asks only for changes', async () => {
+    const pull = adapterByName('submitfleet').pull;
+    const at = (query, doc) => ctx('submitfleet', { [`${BASE}${query}`]: JSON.stringify(doc) }).ctx;
+    const cut = await pull({
+      ...at('', { directories: [row], next: 'dst_1' }),
+      config: { pages: 1 },
+      cursor: null,
+    });
+    expect(cut.items.map((i) => i.externalId)).toEqual(['dst_1']);
+    expect(cut.cursor.after).toBe('dst_1');
+    const rest = await pull({
+      ...at('&after=dst_1', { directories: [{ ...row, id: 'dst_2' }], next: null }),
+      config: {},
+      cursor: cut.cursor,
+    });
+    expect(rest.items.map((i) => i.externalId)).toEqual(['dst_2']);
+    const started = cut.cursor.started;
+    expect(rest.cursor).toEqual({ since: started, full: started });
+    const none = { directories: [], next: null };
+    const later = await pull({
+      ...at(`&since=${encodeURIComponent(started)}`, none),
+      config: {},
+      cursor: rest.cursor,
+    });
+    expect(later.cursor.full).toBe(started);
+    // A day on, everything is read again, with no `since` in the address.
+    const old = { since: started, full: '2020-01-01T00:00:00.000Z' };
+    const { ctx: c, seen } = ctx('submitfleet', { [BASE]: JSON.stringify(none) });
+    const again = await pull({ ...c, config: {}, cursor: old });
+    expect(String(seen[0]?.url ?? seen[0])).toBe(BASE);
+    expect(again.cursor.full).toBe(again.cursor.since);
   });
 });
 

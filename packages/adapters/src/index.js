@@ -194,6 +194,7 @@ import { statuspage } from './statuspage.js';
 import { steam, steamNews } from './steam.js';
 import { steamCatalog } from './steam-catalog.js';
 import { storefront } from './storefront.js';
+import { submitfleet } from './submitfleet.js';
 import { surbl } from './surbl.js';
 import { nwsSurfZone } from './surfzone.js';
 import { swpcSpaceWeather } from './swpc.js';
@@ -419,6 +420,7 @@ export const ADAPTERS = [
   // from their own public feeds and APIs.
   p0dcasters,
   saasrow,
+  submitfleet,
   d0rz,
   bl0ggers,
   buyvps,

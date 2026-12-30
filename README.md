@@ -88,6 +88,7 @@ Adapters are one file each in `packages/adapters/src`, registered in `packages/a
 | peptides | `searchpeptides` (the search.peptides vendor and listing register) | no |
 | weed | `weedforcrypto` (licensed dispensaries from regulator licence lists) | no |
 | launches | `builtindie` (the built.indie launch board) | no |
+| directories | `submitfleet` (the SubmitFleet catalog of directories and launch sites) | no |
 | aircraft | `faa-registry` (the US civil register, nightly, with each Mode S hex) | no |
 | satellites | `gcat-satcat` (McDowell's General Catalog of Artificial Space Objects, CC BY) | no |
 | ships | `digitraffic-ais` (Finland's coastal AIS, CC BY 4.0), `aisstream` (volunteer receivers worldwide) | aisstream only (`AISSTREAM_API_KEY`) |
