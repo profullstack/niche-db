@@ -288,6 +288,12 @@ export const COLLECTIONS = [
       'Software products and listings from the house directories: every product on saasrow.com with its category, tags, pricing model, platforms, alternatives and the votes readers gave it.',
   },
   {
+    slug: 'directories',
+    name: 'Directories',
+    description:
+      'Where to list a product: every directory and launch site in the SubmitFleet catalog, each read by a crawler before it is listed. One row per site with its submit page, whether it is free, whether a free listing needs a badge on your own site, whether a program can file the form, and when it was last checked. Found by pit.world’s crawler, by the badges products wear and by lists people hand in; the crawl never stops. Follow the free ones, the ones that ask for a badge, the launch sites, or the ones that take a submission automatically.',
+  },
+  {
     slug: 'marketplace',
     name: 'Marketplace',
     description:
@@ -3103,6 +3109,36 @@ export const DEFAULT_FEEDS = [
     slug: 'free-saas',
     name: 'Free software',
     query: { kinds: ['product'], tags: ['pricing:free'] },
+  },
+  {
+    collection: 'directories',
+    slug: 'new-directories',
+    name: 'New directories and launch sites',
+    query: { kinds: ['directory', 'launch-site'] },
+  },
+  {
+    collection: 'directories',
+    slug: 'free-directories',
+    name: 'Free directories',
+    query: { kinds: ['directory', 'launch-site'], tags: ['price:free'] },
+  },
+  {
+    collection: 'directories',
+    slug: 'badge-directories',
+    name: 'Directories that list free for a badge',
+    query: { kinds: ['directory', 'launch-site'], tags: ['badge:required'] },
+  },
+  {
+    collection: 'directories',
+    slug: 'launch-sites',
+    name: 'Launch sites',
+    query: { kinds: ['launch-site'] },
+  },
+  {
+    collection: 'directories',
+    slug: 'automatic-directories',
+    name: 'Directories that take automatic submissions',
+    query: { kinds: ['directory', 'launch-site'], tags: ['automatic'] },
   },
   { collection: 'marketplace', slug: 'marketplace-asks', name: 'Asks', query: { kinds: ['ask'] } },
   {
