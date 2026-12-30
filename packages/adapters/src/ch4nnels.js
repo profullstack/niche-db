@@ -15,6 +15,16 @@ import { decodeEntities, defineAdapter, slugify } from '@nichedb/core/adapter';
  * row pointing back at it. Unknowns arrive as null and stay null: a plan with
  * no published price has no price here, never zero. `trafficTb: -1` is the
  * register's word for unmetered.
+ *
+ * Not every plan is a monthly one. A prepaid pack (`billing: "prepaid"`) is
+ * bought once: its price is `price_once`, it has no monthly price, and its
+ * traffic figure is the allowance the pack buys, not a monthly quota. It is
+ * kept as `data.priceOnce` and tagged `prepaid`, so it is neither read as
+ * "$1 a month" nor filed under `unpriced`.
+ *
+ * The register marks the provider its own team runs (`ours`) and the one it
+ * puts first (`featured`). Both are public there and kept here as data.ours
+ * and data.featured, with the tag `ours`, so a reader can weigh the listing.
  */
 
 const DEFAULT_URL = 'https://ch4nnels.com/api/v1/seedboxes';
@@ -76,6 +86,7 @@ export function toProvider(p, check = null) {
   const payments = strings(p.payments).map((f) => f.toLowerCase());
   const plans = Array.isArray(p.plans) ? p.plans : [];
   const unmetered = plans.some((x) => x?.traffic_tb === -1);
+  const prepaid = plans.some((x) => clean(x?.billing)?.toLowerCase() === 'prepaid');
   return {
     externalId: `provider:${slug}`,
     kind: 'provider',
@@ -97,8 +108,10 @@ export function toProvider(p, check = null) {
       ...payments.filter((x) => x === 'card' || x === 'paypal').map((x) => `pay:${x}`),
       p.trial === true ? 'trial' : null,
       unmetered ? 'unmetered' : null,
+      prepaid ? 'prepaid' : null,
       fin(p.max_port_gbps) >= 10 ? '10gbps' : null,
       p.status === 'unverified-pricing' ? 'unverified-pricing' : null,
+      p.ours === true ? 'ours' : null,
       checkTag(check),
     ].filter(Boolean),
     data: {
@@ -120,6 +133,8 @@ export function toProvider(p, check = null) {
       maxStorageGb: fin(p.max_storage_gb),
       maxPortGbps: fin(p.max_port_gbps),
       plans: plans.length,
+      ours: p.ours === true,
+      featured: p.featured === true,
       credit: 'ch4nnels.com seedbox register',
     },
   };
@@ -132,7 +147,10 @@ export function toPlan(provider, x, i) {
   const name = clean(x?.name);
   if (!slug || !pname || !name) return null;
   const price = fin(x.price);
+  const once = fin(x.price_once);
   const currency = clean(x.currency)?.toUpperCase() ?? null;
+  const prepaid = clean(x.billing)?.toLowerCase() === 'prepaid';
+  const money = (n) => `${SYM[currency] ?? ''}${n}${SYM[currency] ? '' : ` ${currency}`}`;
   const storage = fin(x.storage_gb);
   const port = fin(x.port_gbps);
   const traffic = fin(x.traffic_tb);
@@ -141,11 +159,20 @@ export function toPlan(provider, x, i) {
   const disk = clean(x.storage_type)?.toLowerCase() ?? null;
   const facts = [
     price !== null
-      ? `${SYM[currency] ?? ''}${price}${SYM[currency] ? '' : ` ${currency}`}/mo`
-      : 'price not published',
+      ? `${money(price)}/mo`
+      : once !== null
+        ? `${money(once)} one-off`
+        : 'price not published',
     storage !== null ? `${size(storage)}${disk ? ` ${disk.toUpperCase()}` : ''}` : null,
     port !== null ? `${port} Gbps` : null,
-    traffic === -1 ? 'unmetered' : traffic !== null ? `${traffic} TB traffic` : null,
+    traffic === -1
+      ? 'unmetered'
+      : traffic === null
+        ? null
+        : prepaid
+          ? // What the pack buys, once: not a quota that renews.
+            `${size(Math.round(traffic * 1000))} prepaid`
+          : `${traffic} TB traffic`,
     type,
     location,
   ].filter(Boolean);
@@ -167,7 +194,8 @@ export function toPlan(provider, x, i) {
       location ? `country:${location.toLowerCase()}` : null,
       traffic === -1 ? 'unmetered' : null,
       port !== null && port >= 10 ? '10gbps' : null,
-      price === null ? 'unpriced' : null,
+      prepaid ? 'prepaid' : null,
+      price === null && once === null ? 'unpriced' : null,
     ].filter(Boolean),
     data: {
       provider: slug,
@@ -175,6 +203,7 @@ export function toPlan(provider, x, i) {
       name,
       type,
       price,
+      priceOnce: once,
       currency,
       billing: clean(x.billing),
       eurMonthly: fin(x.monthly_eur),

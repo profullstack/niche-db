@@ -606,6 +606,86 @@ describe('ch4nnels', () => {
     expect(ch4nnels.toPlan(providers[1], providers[1].plans[1], 1)).toBeNull();
   });
 
+  test('a prepaid pack is priced once, not per month, and is not filed as unpriced', () => {
+    // The register's own rows for its house seedbox, as /api/v1/seedboxes serves them.
+    const house = {
+      slug: 'bittorrented',
+      name: 'BitTorrented seedbox',
+      url: 'https://bittorrented.com',
+      pricing_url: 'https://bittorrented.com/seedboxes',
+      locations: ['AT', 'US', 'JP'],
+      payments: ['crypto'],
+      status: 'verified',
+      checked_at: '2026-12-29',
+      monthly_eur: null,
+      featured: true,
+      ours: true,
+      page: 'https://ch4nnels.com/seedboxes/bittorrented',
+      plans: [
+        {
+          name: '125 GB for $1',
+          type: null,
+          price: null,
+          currency: 'USD',
+          billing: 'prepaid',
+          monthly_eur: null,
+          storage_gb: null,
+          traffic_tb: 0.125,
+          price_once: 1,
+          eur_per_tb: null,
+        },
+        {
+          name: '2000 GB for $16',
+          type: null,
+          price: null,
+          currency: 'USD',
+          billing: 'prepaid',
+          monthly_eur: null,
+          storage_gb: null,
+          traffic_tb: 2,
+          price_once: 16,
+          eur_per_tb: null,
+        },
+      ],
+    };
+    const pack = ch4nnels.toPlan(house, house.plans[0], 0);
+    expect(pack.summary).toBe('$1 one-off, 125 GB prepaid');
+    expect(pack.data.price).toBeNull();
+    expect(pack.data.eurMonthly).toBeNull();
+    expect(pack.data.priceOnce).toBe(1);
+    expect(pack.data.billing).toBe('prepaid');
+    expect(pack.tags).toEqual(['seedbox', 'provider:bittorrented', 'prepaid']);
+    expect(ch4nnels.toPlan(house, house.plans[1], 1).summary).toBe('$16 one-off, 2 TB prepaid');
+    expect(normaliseItem(pack)).toBeTruthy();
+
+    // The provider says whose it is, and that the register puts it first.
+    const row = ch4nnels.toProvider(house);
+    expect(row.data.ours).toBe(true);
+    expect(row.data.featured).toBe(true);
+    expect(row.data.fromEurMonthly).toBeNull();
+    expect(row.tags).toEqual([
+      'seedbox',
+      'country:at',
+      'country:us',
+      'country:jp',
+      'pay:crypto',
+      'prepaid',
+      'ours',
+    ]);
+  });
+
+  test('a monthly plan carries no one-off price and nobody else is marked ours', async () => {
+    const { providers } = JSON.parse(await fixture('ch4nnels-seedboxes.json'));
+    const big = ch4nnels.toPlan(providers[0], providers[0].plans[1], 1);
+    expect(big.data.priceOnce).toBeNull();
+    expect(big.tags).not.toContain('prepaid');
+    const alpha = ch4nnels.toProvider(providers[0]);
+    expect(alpha.data.ours).toBe(false);
+    expect(alpha.data.featured).toBe(false);
+    expect(alpha.tags).not.toContain('ours');
+    expect(alpha.tags).not.toContain('prepaid');
+  });
+
   test('one read of the register gives every provider and plan', async () => {
     const { ctx: c, seen } = ctx('ch4nnels', {
       'https://ch4nnels.com/api/v1/seedboxes': await fixture('ch4nnels-seedboxes.json'),
