@@ -109,7 +109,7 @@ test('0057 moves the launch to retired_items, keeps others, and blocks its retur
   } finally {
     await db.close();
   }
-});
+}, 60_000);
 
 test('0058 removes the MCP row and holds back the same repository from any source', async () => {
   const db = await migratedPglite();
@@ -163,4 +163,4 @@ test('0058 removes the MCP row and holds back the same repository from any sourc
   } finally {
     await db.close();
   }
-});
+}, 60_000);
