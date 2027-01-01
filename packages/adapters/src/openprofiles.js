@@ -145,6 +145,12 @@ export const openprofiles = defineAdapter({
           'https://outreachgraph.com/api/v1/openprofiles',
           'https://rssamplifier.com/api/openprofiles',
         ],
+        // House apps, but still someone's server: on 2027-01-01 this walk was
+        // 1.24M requests in 19 hours to p0dcasters alone (8 workers, no pause,
+        // ~18 a second). Four workers with a quarter-second pause each is
+        // about six a second, still a full walk inside a day.
+        concurrency: 4,
+        paceMs: 250,
       },
       cadenceMinutes: 15,
       enabled: true,
