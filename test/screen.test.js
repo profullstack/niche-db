@@ -445,10 +445,8 @@ function fakeTmdb({ detail404 = new Set() } = {}) {
         body = { genres: [...GENRES].map(([id, name]) => ({ id, name })) };
       } else if (u.pathname.endsWith('/discover/movie')) {
         const page = Number(p.get('page'));
-        if (
-          p.get('primary_release_date.lte') < '2026-12-31' &&
-          p.get('primary_release_date.gte') === '1970-01-01'
-        ) {
+        // The back catalogue starts at 1970 and ends today; the forward window starts today.
+        if (p.get('primary_release_date.gte') === '1970-01-01') {
           body = { page, total_pages: 2, results: back[page] ?? [] };
         } else {
           body = { page, total_pages: 1, results: forward };
