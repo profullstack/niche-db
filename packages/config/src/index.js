@@ -108,12 +108,16 @@ export const config = {
   stats: {
     /** How often the worker looks for collections whose stored counts have gone stale. */
     tickSeconds: num('STATS_TICK_SECONDS', 300),
-    /** A collection's counts are recomputed once they are this old. */
+    /** A collection's counts are never recomputed before they are this old. */
     staleSeconds: num('STATS_STALE_SECONDS', 1800),
+    /** Past that, a collection rests this many times as long as its last count took... */
+    restFactor: num('STATS_REST_FACTOR', 400),
+    /** ...but never longer than this. */
+    maxStaleSeconds: num('STATS_MAX_STALE_SECONDS', 86_400),
     /** A pass takes on no new collection after this long. */
     budgetMs: num('STATS_BUDGET_MS', 8 * 60_000),
     /** One collection's counts are abandoned after this long, so a pass never wedges. */
-    statementTimeoutMs: num('STATS_STATEMENT_TIMEOUT_MS', 180_000),
+    statementTimeoutMs: num('STATS_STATEMENT_TIMEOUT_MS', 900_000),
   },
 
   /**

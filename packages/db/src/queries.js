@@ -393,6 +393,18 @@ export async function collectionStats(collectionId, { db = sql } = {}) {
   return row;
 }
 
+/** `collectionStats` without the item total, which the worker takes from the kinds. */
+export async function collectionActivity(collectionId, { db = sql } = {}) {
+  const [row] = await db`
+    select
+      (select count(*)::int from sources where collection_id = ${collectionId} and enabled) as sources,
+      (select count(*)::int from items where collection_id = ${collectionId}
+         and first_seen_at > now() - interval '1 day') as items_today,
+      (select count(*)::int from feeds where collection_id = ${collectionId} and public) as feeds
+  `;
+  return row;
+}
+
 const jsonValue = (v) => (typeof v === 'string' ? JSON.parse(v) : (v ?? []));
 
 /** The worker's stored counts for a collection, or null before its first pass. */
@@ -422,10 +434,10 @@ export async function upsertCollectionStats(
   `;
 }
 
-/** Every collection with when its counts were last stored, least recent first. */
+/** Every collection with when its counts were last stored and what they cost, least recent first. */
 export async function collectionsByStatsAge({ db = sql } = {}) {
   return db`
-    select c.id, c.slug, cs.computed_at
+    select c.id, c.slug, cs.computed_at, cs.ms
     from collections c left join collection_stats cs on cs.collection_id = c.id
     order by cs.computed_at asc nulls first, c.id
   `;
